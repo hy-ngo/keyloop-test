@@ -58,11 +58,23 @@ I briefed Claude, gave it the design document and asked for a review against the
 | Documentation | `docs: ...` | Design updated to match the code and the review; OpenAPI checked for unresolved references. |
 | Hardening | `feat: cross-tab write lock ...` | Cross-tab write lock, cross-tab refresh and a native modal dialog. +3 tests; the cross-tab test fails when its listener is removed. |
 
+### Review loop on pull requests
+
+After the first build I reviewed the running app from a dealer manager's point of view. Each finding became a pull request that the agent opened and I reviewed and merged.
+
+| Pull request | Finding | Outcome |
+|---|---|---|
+| #1 Reserved vehicles | A reserved vehicle was flagged "Needs a plan" although a deal was in progress | **Sent back once**: the fix showed "No plan needed" next to an Add plan button. Revised so reserved vehicles cannot take a new plan, enforced in the API. Merged. |
+| #2 Pagination | The footer did not say how many vehicles or pages there were | Range, "Page X of Y" and rows per page. Merged. |
+| #3 Urgency tiers | A 91-day and a 245-day vehicle looked equally urgent | Aging, Overaged and Critical tiers. Merged. |
+| #4 Summary cards | The figures were not clickable | Each figure opens the list it counts. Merged. |
+| #5 Due date and target price | Plans had no deadline or target price | Built and tested, then **closed unmerged** as outside the brief. Recorded as a next step in the design. |
+
 ### Decisions the agent made that I reviewed
 
 - Demo clock fixed to 3 Dec 2026 so ages are deterministic for reviewers, with `?today=` to move it.
 - "Simulate feed outage" back-dates the last verification by three minutes so the stale state appears immediately; the real threshold stays 120 seconds and is unit-tested.
-- Clearing a plan is allowed for any vehicle; recording a new plan requires an aging vehicle.
+- Clearing a plan is allowed for any vehicle; recording a new plan requires an aging vehicle that is not reserved.
 - A per-tab "Signed in as" switch exists only to demonstrate two-manager conflicts.
 
 ### Known limits

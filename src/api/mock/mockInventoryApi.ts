@@ -141,7 +141,7 @@ export class MockInventoryApi implements InventoryApi {
 
       this.verifyFeed();
       const actions = this.readDocument().actions;
-      const rows = this.stock.map((e) => toRow(e, businessDate, actions[e.episodeId] ?? null));
+      const rows = this.stock.map((e) => toRow(e, businessDate, validAction(actions[e.episodeId])));
 
       const matching = rows
         .filter((r) => (query.make ? r.make === query.make : true))
@@ -237,7 +237,7 @@ export class MockInventoryApi implements InventoryApi {
     const episode = this.stock.find((e) => e.episodeId === request.episodeId);
     if (!episode) return { kind: 'not-eligible', reason: 'not-found' };
 
-    const current = doc.actions[request.episodeId] ?? null;
+    const current = validAction(doc.actions[request.episodeId]);
     const currentVersion = current?.version ?? 0;
     if (request.expectedVersion !== currentVersion) return { kind: 'conflict', current };
 
@@ -402,6 +402,27 @@ export class MockInventoryApi implements InventoryApi {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/**
+ * Stored data is untrusted: browser storage can be edited by hand. A record
+ * with an unknown action code or the wrong shape is ignored rather than
+ * rendered, so tampered data cannot inject labels or break the page.
+ */
+function validAction(raw: unknown): ActionRecord | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const a = raw as Partial<ActionRecord>;
+  const validCode = a.code === null || isActionCode(a.code);
+  if (
+    typeof a.version !== 'number' ||
+    (a.state !== 'active' && a.state !== 'cleared') ||
+    !validCode ||
+    typeof a.updatedBy !== 'string' ||
+    typeof a.updatedAt !== 'string'
+  ) {
+    return null;
+  }
+  return { version: a.version, state: a.state, code: a.code ?? null, note: typeof a.note === 'string' ? a.note : null, updatedBy: a.updatedBy, updatedAt: a.updatedAt };
+}
 
 function toRow(e: StockEpisode, businessDate: string, action: ActionRecord | null): InventoryRow {
   const days = daysInStock(e.stockEntryDate, businessDate);

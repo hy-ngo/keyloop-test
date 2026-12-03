@@ -54,6 +54,10 @@ The brief leaves these points open. Each is a deliberate choice, recorded so rev
 
 ### Implemented prototype (frontend with mocked backend)
 
+![Prototype architecture: the UI depends only on the InventoryApi contract, implemented by the mock adapter](diagrams/prototype-architecture.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart LR
     subgraph Browser
@@ -62,7 +66,7 @@ flowchart LR
         EDIT["ActionEditor<br/>draft, conflict, retry"]
         CONTRACT["InventoryApi contract<br/>(TypeScript interface)"]
         MOCK["MockInventoryApi<br/>filters, cursors, versions,<br/>idempotency, feed state"]
-        DOMAIN["Domain rules<br/>aging, action codes"]
+        DOMAIN["Domain rules<br/>aging tiers, action codes,<br/>plan eligibility"]
         STORE[("localStorage<br/>plans, history, keys")]
         FIX["Synthetic fixtures"]
         LOG["Structured console logs"]
@@ -76,9 +80,15 @@ flowchart LR
     MOCK --> LOG
 ```
 
+</details>
+
 The UI depends only on the `InventoryApi` contract. Swapping the mock for an HTTP adapter changes one wiring file (`src/app/demoApi.ts`) and nothing in the views. The same behavioural test suite (`tests/contract.test.ts`) is written to run against either adapter.
 
 ### Proposed production integration
+
+![Proposed production integration inside Vehicle Hub](diagrams/production-architecture.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
 
 ```mermaid
 flowchart TD
@@ -90,6 +100,8 @@ flowchart TD
     UI -.->|Client signals| OBS["Keyloop telemetry"]
     API -.->|Logs, metrics and traces| OBS
 ```
+
+</details>
 
 The dashboard module and inventory adapter run inside the existing Vehicle Hub backend deployment. The adapter is the seam between this feature and the inventory contract. The feature reads stock facts and writes only to its own action store.
 
@@ -124,6 +136,10 @@ The full contract is in [`openapi.yaml`](openapi.yaml). The TypeScript equivalen
 
 ### List and refresh
 
+![List and refresh: one scoped stock query and one batch read of plans per page](diagrams/list-and-refresh-sequence.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 sequenceDiagram
     participant UI as Browser
@@ -139,11 +155,51 @@ sequenceDiagram
     API-->>UI: Rows, next cursor, counts and freshness
 ```
 
+</details>
+
 The browser refreshes the current page every 30 seconds while the tab is visible and on returning to the tab. Responses that arrive out of order are discarded. If a refresh fails, the last good result stays on screen with an error message.
 
 The **Needs a plan** view (aging vehicles without an active plan) must apply the no-plan filter before paging and counting. The mock does this. In production it depends on the stock interface supporting a join or a shared read model, so the view is gated until that query is proven at representative volumes.
 
 ### Save or clear a plan
+
+![Save or clear a plan: idempotent retry, freshness and eligibility checks, conditional write with audit](diagrams/save-sequence.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
+```mermaid
+sequenceDiagram
+    participant UI as Browser
+    participant API as Dashboard API
+    participant INV as Inventory adapter
+    participant DB as Action store
+    UI->>API: PUT aging-action (code, note, expectedVersion, Idempotency-Key)
+    Note over API: Authenticate, resolve scope, authorise the episode
+    API->>DB: Look up idempotency key
+    alt Same key and payload seen before
+        DB-->>API: Recorded result
+        API-->>UI: Original result (safe retry)
+    else New request
+        API->>INV: Fresh check: episode current, aging, not reserved
+        alt Freshness cannot be verified
+            API-->>UI: stale-inventory (draft kept)
+        else Not eligible
+            API-->>UI: not-eligible (sold, not aging or reserved)
+        else Eligible
+            API->>DB: BEGIN, conditional write on expectedVersion
+            alt Version has moved on
+                DB-->>API: No row updated
+                API-->>UI: conflict with the current plan
+            else Version matches
+                API->>DB: Append audit entry, store idempotency result, COMMIT
+                API-->>UI: saved with the new version
+            end
+        end
+    end
+```
+
+</details>
+
 
 1. The manager edits the draft. The browser sends the episode ID, action, note, expected version and an idempotency key. A retry of the same draft reuses the key; any edit creates a new one.
 2. The API authenticates the caller, derives scope and authorises the episode. A replay of an accepted request returns the recorded result.
@@ -192,7 +248,7 @@ Polling and a relational store are starting points. They are revisited if measur
 
 Page the dashboard on-call for sustained error-budget burn or repeated save failures. On loss of source verification, alert the dashboard team and route to the inventory owner if upstream progress has stopped. Before enabling writes in the pilot, inject a failed save and a stopped feed in a test environment to prove correlation, alerting and the degraded UI.
 
-Security: tenant and branch scope come from trusted entitlements on every request, never from the browser. Permission tests cover cross-tenant IDs, branch transfers and users with several branches.
+**Security.** Tenant and branch scope come from trusted entitlements on every request, never from the browser. Permission tests cover cross-tenant IDs, branch transfers and users with several branches. Every write is validated server-side, including rules the UI also applies (eligibility, reserved vehicles, note length). In the browser, notes are rendered as text, the page ships a Content Security Policy, and stored data is treated as untrusted; the prototype tests each of these from the end user's side. Production hosting adds CSP and frame protection as response headers and keeps the dependency audit in CI.
 
 ## 7. Delivery plan and release gates
 
@@ -204,6 +260,21 @@ Team shape, ownership, timeline, risks and ways of working are in [`delivery-pla
 | Read-only slice | Ship the aging view behind a flag with real data. Reconcile day 90 versus day 91, time zones, transfers, re-entry, unknown dates and counts against the dealers' own aging review. |
 | Action workflow | Add transactional writes, audit and conflict handling. Test concurrent managers, duplicate retries, permission changes, stale stock and sales during editing. Verify the latency and freshness objectives under load. |
 | Pilot and rollout | Enable selected branches. Watch freshness, errors and adoption. Expand by tenant once gates pass. Roll back by disabling the flag; committed plans are kept. |
+
+### What I'd validate with dealers next
+
+These came out of reviewing the prototype from a dealer manager's point of view. They are deliberately outside this release because each extends the data model beyond the brief. Each is a hypothesis to test with pilot managers before building.
+
+| Idea | Hypothesis | How we would know |
+|---|---|---|
+| Due date on a plan, with overdue plans listed | Plans without a deadline are not followed up | Share of plans actioned by their due date; aging vehicles whose plan went stale |
+| Target price for a price reduction | Managers want to record the intended price, not just the intent | How often notes already contain a price; time from plan to price change |
+| Cost of holding stock and capital tied up | Managers prioritise by money at risk, not by days | Order in which managers act on vehicles when the figure is shown |
+| Demand signals (views, leads, test drives) | They tell a price problem from an exposure problem | Change in the mix of actions chosen once signals are visible |
+| Price against market | Over-priced vehicles age fastest | Correlation between market position and days to sell |
+| Bulk actions | Managers batch decisions such as auction lots | Frequency of the same action on several vehicles in one session |
+
+The first two were built and tested on a branch ([pull request #5](https://github.com/hy-ngo/keyloop-test/pull/5)) and then held back to keep this release to the brief; the code is ready if pilots confirm the need.
 
 **Success measures** · Weekly active managers, share of aging vehicles with a recorded plan, time from becoming aging to first plan. Compare stock turn against a pre-pilot baseline over a longer period, allowing for seasonality and stock mix.
 
@@ -217,7 +288,7 @@ Team shape, ownership, timeline, risks and ways of working are in [`delivery-pla
 | Maintainability | The UI depends only on the typed `InventoryApi` contract. Business rules live in pure functions. Outcomes are typed, not thrown. | Generate or check the HTTP adapter against `openapi.yaml`. Run `tests/contract.test.ts` against both adapters. |
 | Observability | Every API call logs operation, request ID, duration and outcome; client errors are logged; notes are excluded (asserted by tests). | Export to Keyloop telemetry; dashboards for latency, failures, conflicts and freshness; prove a failed save can be traced and a stopped feed alerts. |
 
-**Test evidence** · 40 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 15 Playwright scenarios covering the manager workflow, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
+**Test evidence** · 42 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging, untrusted stored data) and 18 Playwright scenarios covering the manager workflow, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, feed outage, and end-user security checks (injected markup, Content Security Policy, tampered storage and crafted links). All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
 
 ## 9. How GenAI assisted the design phase
 

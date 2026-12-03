@@ -18,7 +18,8 @@ function readParams() {
   const latency = Number(params.get('latency'));
   return {
     today: today && toDayNumber(today) !== null ? today : DEMO_BUSINESS_DATE,
-    latencyMs: Number.isFinite(latency) && params.has('latency') ? latency : 250,
+    // Clamped so a crafted link cannot make the demo unusably slow.
+    latencyMs: Number.isFinite(latency) && params.has('latency') ? Math.min(Math.max(latency, 0), 2000) : 250,
   };
 }
 
