@@ -290,3 +290,59 @@ test('summary cards open the list they count', async ({ page }) => {
   await expect(page.getByLabel('Branch')).toHaveValue('');
   await expect(count).toContainText('of 15');
 });
+
+test.describe('end-user security checks', () => {
+  test('markup typed into a note is shown as text and never runs', async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    const payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+    await open(page);
+    await filterTo(page, 'Ford', 'Puma');
+    await page.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+    await page.getByLabel('Proposed action').selectOption('UNDER_REVIEW');
+    await page.getByLabel('Note (optional)').fill(payload);
+    await page.getByRole('button', { name: 'Save plan' }).click();
+    await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Under Review');
+
+    await page.reload();
+    await filterTo(page, 'Ford', 'Puma');
+    await page.getByRole('button', { name: 'Edit plan for STK-10417' }).click();
+    await expect(page.getByLabel('Change history')).toContainText('<img src=x onerror=');
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+    expect(dialogs).toEqual([]);
+  });
+
+  test('the built page ships a Content Security Policy and the app runs without violations', async ({ page }) => {
+    const violations: string[] = [];
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) violations.push(m.text());
+    });
+    await open(page);
+    const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    // Exercise the main workflow under the policy.
+    await filterTo(page, 'Ford', 'Puma');
+    await page.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+    await page.getByLabel('Proposed action').selectOption('MARKETING_PUSH');
+    await page.getByRole('button', { name: 'Save plan' }).click();
+    await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Marketing Push');
+    expect(violations).toEqual([]);
+  });
+
+  test('tampered browser storage and crafted URL parameters do not break the page', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('vehicle-hub.aging-actions.v1:demo-group', '{"actions":{"ep-017":{"code":"<b>x</b>"}}');
+    });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await open(page, 'latency=abc&today=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
+    await expect(page.getByTestId('business-date')).toContainText('3 Dec 2026');
+    await filterTo(page, 'Ford', 'Puma');
+    await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Needs a plan');
+    expect(errors).toEqual([]);
+  });
+});

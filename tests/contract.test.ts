@@ -331,6 +331,36 @@ describe('inventory freshness', () => {
   });
 });
 
+describe('untrusted stored data', () => {
+  const KEY = 'vehicle-hub.aging-actions.v1:demo-group';
+
+  it('starts clean when browser storage holds corrupt JSON', async () => {
+    const t = setup();
+    t.store.setItem(KEY, '{not json');
+    const page = await t.api.listInventory({ view: 'aging', pageSize: 5 });
+    expect(page.rows.length).toBeGreaterThan(0);
+    expect((await t.api.saveAction(save({ episodeId: DAY_91 }))).kind).toBe('saved');
+  });
+
+  it('ignores tampered records with an unknown action code or the wrong shape', async () => {
+    const t = setup();
+    t.store.setItem(
+      KEY,
+      JSON.stringify({
+        actions: {
+          [DAY_91]: { version: 1, state: 'active', code: '<img src=x onerror=alert(1)>', note: null, updatedBy: 'x', updatedAt: 'x' },
+          [DAY_90]: 'not an object',
+        },
+        history: {},
+        idempotency: {},
+      }),
+    );
+    const rows = await listAll(t.api, { view: 'all', pageSize: 50 });
+    expect(rows.find((r) => r.episodeId === DAY_91)?.action).toBeNull();
+    expect(rows.find((r) => r.episodeId === DAY_90)?.action).toBeNull();
+  });
+});
+
 describe('observability', () => {
   it('logs operation, request ID, duration and outcome without notes', async () => {
     const t = setup();
