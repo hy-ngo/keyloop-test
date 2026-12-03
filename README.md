@@ -8,7 +8,7 @@ An Aging Stock view for dealership managers: a filterable list of every vehicle 
 
 | Deliverable | Where |
 |---|---|
-| System Design Document | [`docs/system-design.md`](docs/system-design.md) |
+| System Design Document | [`docs/system-design.md`](docs/system-design.md), with diagrams in [`docs/diagrams/`](docs/diagrams) |
 | API contract (OpenAPI 3) | [`docs/openapi.yaml`](docs/openapi.yaml) |
 | AI Collaboration Narrative | [below](#ai-collaboration-narrative), with the full log in [`docs/ai-collaboration.md`](docs/ai-collaboration.md) |
 | Delivery plan for a team | [`docs/delivery-plan.md`](docs/delivery-plan.md) |

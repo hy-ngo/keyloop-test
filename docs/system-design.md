@@ -54,6 +54,10 @@ The brief leaves these points open. Each is a deliberate choice, recorded so rev
 
 ### Implemented prototype (frontend with mocked backend)
 
+![Prototype architecture: the UI depends only on the InventoryApi contract, implemented by the mock adapter](diagrams/prototype-architecture.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart LR
     subgraph Browser
@@ -62,7 +66,7 @@ flowchart LR
         EDIT["ActionEditor<br/>draft, conflict, retry"]
         CONTRACT["InventoryApi contract<br/>(TypeScript interface)"]
         MOCK["MockInventoryApi<br/>filters, cursors, versions,<br/>idempotency, feed state"]
-        DOMAIN["Domain rules<br/>aging, action codes"]
+        DOMAIN["Domain rules<br/>aging tiers, action codes,<br/>plan eligibility"]
         STORE[("localStorage<br/>plans, history, keys")]
         FIX["Synthetic fixtures"]
         LOG["Structured console logs"]
@@ -76,9 +80,15 @@ flowchart LR
     MOCK --> LOG
 ```
 
+</details>
+
 The UI depends only on the `InventoryApi` contract. Swapping the mock for an HTTP adapter changes one wiring file (`src/app/demoApi.ts`) and nothing in the views. The same behavioural test suite (`tests/contract.test.ts`) is written to run against either adapter.
 
 ### Proposed production integration
+
+![Proposed production integration inside Vehicle Hub](diagrams/production-architecture.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
 
 ```mermaid
 flowchart TD
@@ -90,6 +100,8 @@ flowchart TD
     UI -.->|Client signals| OBS["Keyloop telemetry"]
     API -.->|Logs, metrics and traces| OBS
 ```
+
+</details>
 
 The dashboard module and inventory adapter run inside the existing Vehicle Hub backend deployment. The adapter is the seam between this feature and the inventory contract. The feature reads stock facts and writes only to its own action store.
 
@@ -124,6 +136,10 @@ The full contract is in [`openapi.yaml`](openapi.yaml). The TypeScript equivalen
 
 ### List and refresh
 
+![List and refresh: one scoped stock query and one batch read of plans per page](diagrams/list-and-refresh-sequence.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 sequenceDiagram
     participant UI as Browser
@@ -139,11 +155,51 @@ sequenceDiagram
     API-->>UI: Rows, next cursor, counts and freshness
 ```
 
+</details>
+
 The browser refreshes the current page every 30 seconds while the tab is visible and on returning to the tab. Responses that arrive out of order are discarded. If a refresh fails, the last good result stays on screen with an error message.
 
 The **Needs a plan** view (aging vehicles without an active plan) must apply the no-plan filter before paging and counting. The mock does this. In production it depends on the stock interface supporting a join or a shared read model, so the view is gated until that query is proven at representative volumes.
 
 ### Save or clear a plan
+
+![Save or clear a plan: idempotent retry, freshness and eligibility checks, conditional write with audit](diagrams/save-sequence.svg)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
+```mermaid
+sequenceDiagram
+    participant UI as Browser
+    participant API as Dashboard API
+    participant INV as Inventory adapter
+    participant DB as Action store
+    UI->>API: PUT aging-action (code, note, expectedVersion, Idempotency-Key)
+    Note over API: Authenticate, resolve scope, authorise the episode
+    API->>DB: Look up idempotency key
+    alt Same key and payload seen before
+        DB-->>API: Recorded result
+        API-->>UI: Original result (safe retry)
+    else New request
+        API->>INV: Fresh check: episode current, aging, not reserved
+        alt Freshness cannot be verified
+            API-->>UI: stale-inventory (draft kept)
+        else Not eligible
+            API-->>UI: not-eligible (sold, not aging or reserved)
+        else Eligible
+            API->>DB: BEGIN, conditional write on expectedVersion
+            alt Version has moved on
+                DB-->>API: No row updated
+                API-->>UI: conflict with the current plan
+            else Version matches
+                API->>DB: Append audit entry, store idempotency result, COMMIT
+                API-->>UI: saved with the new version
+            end
+        end
+    end
+```
+
+</details>
+
 
 1. The manager edits the draft. The browser sends the episode ID, action, note, expected version and an idempotency key. A retry of the same draft reuses the key; any edit creates a new one.
 2. The API authenticates the caller, derives scope and authorises the episode. A replay of an accepted request returns the recorded result.
