@@ -195,3 +195,33 @@ test('API calls emit structured logs without manager notes', async ({ page }) =>
   expect(save?.requestId).toBeTruthy();
   expect(logs.join('\n')).not.toContain('secret-note-text');
 });
+
+test('a plan saved in one tab appears in another tab without a reload', async ({ context }) => {
+  const alex = await context.newPage();
+  const sam = await context.newPage();
+  for (const p of [alex, sam]) {
+    await open(p);
+    await filterTo(p, 'Ford', 'Puma');
+  }
+  await expect(sam.getByTestId(`row-${DAY_91}`)).toContainText('Needs a plan');
+
+  await alex.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+  await alex.getByLabel('Proposed action').selectOption('TRANSFER_TO_BRANCH');
+  await alex.getByRole('button', { name: 'Save plan' }).click();
+
+  // Well inside the 30 s poll interval, so this proves the storage-event refresh.
+  await expect(sam.getByTestId(`row-${DAY_91}`)).toContainText('Transfer to Another Branch', { timeout: 3000 });
+});
+
+test('the editor is a modal dialog: Escape closes it and focus returns to the opener', async ({ page }) => {
+  await open(page);
+  await filterTo(page, 'Ford', 'Puma');
+  const opener = page.getByRole('button', { name: 'Add plan for STK-10417' });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: /Plan for 2022 Ford Puma/ });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Proposed action')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});

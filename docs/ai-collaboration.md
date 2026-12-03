@@ -66,6 +66,21 @@ I also asked why the brief lists agentic coding tools. The answer: they are free
 - Clearing a plan is allowed for any vehicle; recording a new plan requires an aging vehicle.
 - A per-tab "Signed in as" switch exists only to demonstrate two-manager conflicts.
 
+### Cross-checking the earlier ChatGPT prototype
+
+I gave the agent the ChatGPT source as a reference and asked it to take what was useful. It read the code without running it and compared it with this repository.
+
+| Idea in the ChatGPT version | Decision | Reason |
+|---|---|---|
+| `navigator.locks` around the read-check-write | **Adopted** | Closes the cross-tab race that this repository had listed as a limitation. |
+| Refresh on the browser `storage` event | **Adopted** | A plan saved in one tab shows in the other immediately, not after the 30 s poll. |
+| Native `<dialog>` with focus returned to the opener | **Adopted** | Proper focus trap, Escape handling and inert background, replacing a hand-built overlay. |
+| Free-text search and a sort toggle | Not adopted | Outside the brief; a sort toggle conflicts with the stable keyset order the paging relies on. |
+| Offset paging, errors thrown as exceptions, last-updated only (no history), no idempotency | Not adopted | Weaker than the current cursor paging, typed outcomes, audit history and idempotent saves. |
+| Clearing a plan requires the vehicle to still be aging | Not adopted | A manager should always be able to withdraw a plan. |
+
+Evidence: one new contract test for the lock, two new browser tests (cross-tab refresh; Escape and focus return). The cross-tab test fails when the storage listener is removed.
+
 ### Known limits
 
 The prototype cannot prove shared persistence, server-side permissions, transactional writes or query performance at scale. These are listed as limitations in the README and as release gates in the design document.

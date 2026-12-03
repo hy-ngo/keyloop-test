@@ -231,6 +231,32 @@ describe('saving a proposed action', () => {
   });
 });
 
+describe('cross-tab write lock', () => {
+  it('runs every save inside the lock, keyed by the tenant storage key', async () => {
+    const names: string[] = [];
+    const lock = {
+      async request<T>(name: string, cb: () => T | Promise<T>): Promise<T> {
+        names.push(name);
+        return cb();
+      },
+    };
+    const api = new MockInventoryApi({
+      fixtures: buildFixtures(),
+      clock: () => START,
+      store: memoryStore(),
+      timeZone: DEMO_TIME_ZONE,
+      logger: memoryLogger(),
+      lock,
+    });
+    const first = save({ episodeId: DAY_91 });
+    const second = save({ episodeId: DAY_91, code: 'SEND_TO_AUCTION' });
+    const [a, b] = await Promise.all([api.saveAction(first), api.saveAction(second)]);
+    expect(names).toEqual(['vehicle-hub.aging-actions.v1:demo-group', 'vehicle-hub.aging-actions.v1:demo-group']);
+    // Both were based on version 0: exactly one wins, the other gets a conflict.
+    expect([a.kind, b.kind].sort()).toEqual(['conflict', 'saved']);
+  });
+});
+
 describe('inventory freshness', () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => {

@@ -33,6 +33,8 @@ export function createDemoApi(): { api: MockInventoryApi; timeZone: string } {
     timeZone: DEMO_TIME_ZONE,
     logger: consoleLogger,
     latencyMs,
+    // Web Locks serialise saves across tabs where the browser supports them.
+    ...('locks' in navigator ? { lock: navigator.locks } : {}),
   });
   return { api, timeZone: DEMO_TIME_ZONE };
 }

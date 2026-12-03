@@ -60,6 +60,9 @@ export function App({ api, timeZone }: Props) {
     sessionStorage.setItem('demo.actor', actor);
   }, [actor]);
 
+  // Another tab saved or cleared a plan: refresh now instead of waiting for the next poll.
+  useEffect(() => api.onExternalChange(refresh), [api, refresh]);
+
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 4000);

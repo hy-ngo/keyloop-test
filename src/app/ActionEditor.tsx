@@ -41,7 +41,9 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
   const [historyVersion, setHistoryVersion] = useState(0);
   const idempotencyKey = useRef(newRequestId());
   const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  // The button that opened the editor gets focus back when it closes.
+  const [opener] = useState(() => document.activeElement);
 
   const renewKey = () => {
     idempotencyKey.current = newRequestId();
@@ -59,11 +61,14 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
   }, [api, row.episodeId, historyVersion]);
 
   useEffect(() => {
-    dialogRef.current?.querySelector<HTMLElement>('select')?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !saving && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, saving]);
+    // Native modal dialog: focus is trapped inside and the page behind is inert.
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    dialog?.querySelector<HTMLElement>('select')?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [opener]);
 
   async function submit(nextCode: ActionCode | null) {
     setSaving(true);
@@ -129,15 +134,21 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
   const vehicle = `${row.year} ${row.make} ${row.model}`;
 
   return (
-    <div className="backdrop" onClick={() => !saving && onClose()}>
-      <div
-        ref={dialogRef}
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <dialog
+      ref={dialogRef}
+      className="dialog"
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        // Escape closes the editor unless a save is in flight.
+        e.preventDefault();
+        if (!saving) onClose();
+      }}
+      onClick={(e) => {
+        // A click on the backdrop lands on the <dialog> element itself.
+        if (e.target === e.currentTarget && !saving) onClose();
+      }}
+    >
+      <div className="dialog-body">
         <header className="dialog-header">
           <div>
             <h2 id={titleId}>Plan for {vehicle}</h2>
@@ -284,6 +295,6 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
           )}
         </section>
       </div>
-    </div>
+    </dialog>
   );
 }

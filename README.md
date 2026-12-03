@@ -26,10 +26,10 @@ The demo opens on the **Aging stock** view. Data is synthetic and plans are stor
 
 ```bash
 npm run typecheck    # strict TypeScript
-npm test             # 32 unit and contract tests (Vitest)
+npm test             # 33 unit and contract tests (Vitest)
 npm run build        # production build in dist/
 npx playwright install chromium   # first time only
-npm run test:e2e     # 9 browser scenarios (Playwright)
+npm run test:e2e     # 11 browser scenarios (Playwright)
 npm run check        # all of the above
 ```
 
@@ -46,7 +46,7 @@ CI runs the same steps on every push ([`.github/workflows/ci.yml`](.github/workf
 1. **Aging stock.** Vehicles over 90 days, oldest first, with a red badge and highlighted row. The day-90 Kia Sportage (STK-10416) is not on this list; the day-91 Ford Puma (STK-10417) is.
 2. **Filters.** Make, model, branch and age band. Switch to **All stock** to see every vehicle, including three with **Age unknown** (missing, malformed or future entry dates).
 3. **Record a plan.** Select **Add plan**, choose an action, add a note and save. Reload the page: the plan, who set it and when are still there. Open it again to see the change history or clear it.
-4. **Two managers.** Open the app in a second tab, switch **Signed in as** to Sam Patel, and edit the same vehicle in both tabs. The second save shows a conflict with the other manager's plan next to your draft. Nothing is overwritten silently.
+4. **Two managers.** Open the app in a second tab, switch **Signed in as** to Sam Patel, and edit the same vehicle in both tabs. A plan saved in one tab appears in the other within a second. If both edit at once, the second save shows a conflict with the other manager's plan next to the draft. Nothing is overwritten silently.
 5. **Feed outage.** Select **Simulate feed outage**. Stock stays visible with a warning and saving is paused, without losing a draft. **Restore inventory feed** recovers.
 6. **Time.** Ages come from a demo clock fixed to 3 Dec 2026 (London). Add `?today=2026-12-04` to the URL and the day-90 vehicle becomes aging.
 7. **Logs.** Open the browser console: every API call logs a JSON event with operation, request ID, duration and outcome. Notes are never logged.
@@ -83,7 +83,7 @@ The reasoning, assumptions and production design are in the [System Design Docum
 ## Limitations of the prototype
 
 - Plans are stored per browser (localStorage). Shared persistence, permissions and the transactional guarantees described in the design need the real backend.
-- The localStorage read-check-write is not atomic across tabs; two saves in the same millisecond could both pass. Production uses a conditional SQL update.
+- Cross-tab writes are serialised with the browser's Web Locks API. In a browser without it, two saves in the same millisecond could both pass the version check. Production uses a conditional SQL update.
 - Signed-in user, tenant and branch scope are simulated. In production they come from Keyloop identity.
 - The mock filters an in-memory list. Query performance at real volumes must be proven against the inventory interface (see the release gates in the design).
 
@@ -112,6 +112,7 @@ Contract and rules came before UI, so the UI could only be built on behaviour th
 - **Visual review.** Screenshots of the list, the editor and a two-tab conflict were inspected before writing browser tests. That review found two bugs: the change history stayed stale after a conflict, and the list kept old data after closing the editor.
 - **Browser tests as a check on the UI.** The first Playwright run failed 7 of 9 tests because the filter labels gave the selects the wrong accessible name ("Model Choose a make first"). This was a real accessibility defect, fixed with explicit label associations.
 - **Flakiness check.** The browser suite was run three times in a row (27/27) before committing.
+- **Cross-checking another AI's work.** I gave the agent the earlier ChatGPT prototype as reference. It adopted three ideas that were better than its own (Web Locks for cross-tab writes, refreshing other tabs on storage changes, a native modal dialog with focus return) and explained why the rest was weaker (no idempotency, no audit history, offset paging, errors as exceptions). Each adopted idea has a test, and the cross-tab test was checked by disabling the listener and watching it fail.
 - **No unverified claims.** Things the prototype cannot prove (shared persistence, server-side permissions, real query performance) are listed as limitations and release gates, not presented as done.
 
 ### Ensuring quality

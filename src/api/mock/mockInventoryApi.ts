@@ -44,6 +44,11 @@ export function memoryStore(): KeyValueStore {
   };
 }
 
+/** Subset of the Web Locks API (navigator.locks) used to serialise writes across tabs. */
+export interface WriteLock {
+  request<T>(name: string, callback: () => T | Promise<T>): Promise<T>;
+}
+
 export interface MockApiOptions {
   fixtures: StockEpisode[];
   clock: () => Date;
@@ -55,6 +60,8 @@ export interface MockApiOptions {
   /** Inventory older than this without verification is stale. */
   staleAfterMs?: number;
   idempotencyTtlMs?: number;
+  /** When given, every save's read-check-write runs under this lock, so two tabs cannot interleave. */
+  lock?: WriteLock;
 }
 
 interface IdempotencyRecord {
@@ -182,7 +189,10 @@ export class MockInventoryApi implements InventoryApi {
 
   async saveAction(request: SaveActionRequest): Promise<SaveOutcome> {
     return this.run('saveAction', async (requestId) => {
-      const result = this.applySave(request, requestId);
+      const { lock } = this.options;
+      const result = lock
+        ? await lock.request(this.storageKey, () => this.applySave(request, requestId))
+        : this.applySave(request, requestId);
       return { result, outcome: result.kind, attrs: { code: request.code, expectedVersion: request.expectedVersion } };
     });
   }
@@ -288,6 +298,19 @@ export class MockInventoryApi implements InventoryApi {
   /** Makes the next call to the named operation fail with a transport error. */
   failNext(op: 'listInventory' | 'saveAction' | 'getFilterOptions' | 'getActionHistory'): void {
     this.failNextCall = op;
+  }
+
+  /**
+   * Calls back when another tab changes saved plans (browser storage event).
+   * Returns an unsubscribe function. Production would rely on refresh or a push channel.
+   */
+  onExternalChange(callback: () => void): () => void {
+    if (typeof window === 'undefined') return () => {};
+    const handler = (e: StorageEvent) => {
+      if (e.key === null || e.key === this.storageKey) callback();
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
   }
 
   resetData(): void {

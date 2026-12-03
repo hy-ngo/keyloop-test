@@ -60,5 +60,6 @@ export function useInventory(api: InventoryApi, query: ListQuery): InventoryStat
     };
   }, [load]);
 
-  return { data, loading, error, refresh: () => void load() };
+  const refresh = useCallback(() => void load(), [load]);
+  return { data, loading, error, refresh };
 }
