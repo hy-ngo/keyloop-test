@@ -81,7 +81,7 @@ flowchart LR
 
 </details>
 
-The UI depends only on the `InventoryApi` contract. Swapping the mock for an HTTP adapter changes one wiring file (`src/app/demoApi.ts`) and nothing in the views. The same behavioural test suite (`tests/contract.test.ts`) is written to run against either adapter.
+The UI depends only on the `InventoryApi` contract; prototype-only controls (feed outage, reset, cross-tab updates) come through a separate optional `DemoControls` interface. Swapping the mock for an HTTP adapter changes one wiring file (`src/app/demoApi.ts`) and nothing in the views, which `tests/architecture.test.ts` enforces. The same behavioural test suite (`tests/contract.test.ts`) is written to run against either adapter.
 
 ### Proposed production integration
 
@@ -111,10 +111,10 @@ The dashboard module and inventory adapter run inside the existing Vehicle Hub b
 | Vehicle Hub browser (built) | Renders the summary, views, filters, pages, age badges, freshness status and the plan editor. Refreshes the visible list and keeps a manager's draft when a save fails or conflicts. |
 | Dashboard API module | Authorises each request, applies the aging rule, assembles paged results and coordinates plan writes. |
 | Inventory adapter | Translates filters, episode IDs, status and freshness between the dashboard contract and the stock interface. |
-| Vehicle Hub stock interface | Owned by the inventory team. Supplies stock-entry dates, branch, price and availability for each stock episode. |
-| Identity and entitlements | Owned by the identity team. Supplies the user, tenant, branches and roles. The API applies them to every operation. |
+| Vehicle Hub stock interface | Assumed owner: the inventory team. Supplies stock-entry dates, branch, price and availability for each stock episode. |
+| Identity and entitlements | Assumed owner: the identity team. Supplies the user, tenant, branches and roles. The API applies them to every operation. |
 | Action store | Persists current plans, append-only audit records and short-lived idempotency records. |
-| Telemetry | Platform team runs collection. The dashboard team owns alerts and first response; the inventory team investigates upstream freshness incidents. |
+| Telemetry | Assumed: a platform team runs collection. The dashboard team owns alerts and first response; the inventory owner investigates upstream freshness incidents. |
 | Mock adapter, fixtures, localStorage (prototype only) | Stand in for the API, stock interface and action store with the same semantics: filtering before paging, versions, idempotency and a controllable feed. |
 
 ## 3. Data model and API contract
@@ -215,13 +215,13 @@ Reuse the existing read interface if it meets the scoped query and freshness tar
 
 | Layer | Choice | Why |
 |---|---|---|
-| UI | React 18 and strict TypeScript | Keyloop's public engineering roles name React and TypeScript, so the code is familiar to the team that would own it. Strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) catches the mistakes that matter here, such as treating an unknown age as a number or omitting the expected version on a save. |
+| UI | React 18 and strict TypeScript | Keyloop's public engineering roles name React and TypeScript, so the code is familiar to Keyloop engineers; Vehicle Hub's own frontend stack is unconfirmed. Strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) catches the mistakes that matter here, such as treating an unknown age as a number or omitting the expected version on a save. |
 | Build | Vite | Fast local builds and a static output that can be hosted anywhere. No server needed for the demo. |
 | Mock backend | Asynchronous TypeScript adapter with localStorage | Implements the real semantics (paging, versions, idempotency, stale feed) without infrastructure, and lets two browser tabs demonstrate a real conflict. A JSON server would not model conditional writes. |
 | Tests | Vitest for rules and contract; Playwright for browser workflows | Rules and contract run in about a second. Browser tests cover what managers actually do, including two tabs and a feed outage. |
-| CI | GitHub Actions | Typecheck, unit and contract tests, build and end-to-end tests on every push. |
+| CI | GitHub Actions | Dependency audit, typecheck, unit and contract tests, build and end-to-end tests on every pull request and push to `main`. |
 | Production UI and API runtime | Vehicle Hub's existing framework, design system and backend runtime | Inherits navigation, accessibility patterns, session handling and the release pipeline. A separate service is justified only if measured load or deployment needs require it. |
-| Production interface | HTTPS, JSON REST, OpenAPI 3 | Two operations fit plain HTTP. Keyloop already publishes partner APIs as OpenAPI 3. A machine-readable contract supports validation and contract tests. |
+| Production interface | HTTPS, JSON REST, OpenAPI 3 | Three operations (list, save, history) fit plain HTTP, and Keyloop already publishes REST partner APIs such as Inventory Vehicles. A machine-readable contract supports validation and contract tests. |
 | Production persistence | Approved relational store; PostgreSQL on Amazon RDS if a new store is needed | A unique episode key and a conditional update protect concurrent edits. One transaction keeps the action, audit and idempotency records consistent. Keyloop Cloud is publicly built on AWS. |
 | Telemetry | OpenTelemetry with W3C Trace Context, exported to Keyloop's telemetry backend | Correlates browser, API and inventory calls without locking instrumentation to a vendor. |
 | Delivery | Existing CI/CD, backward-compatible migrations, tenant feature flags | Lets a read-only slice ship first and a bad rollout be switched off per tenant. |
@@ -232,7 +232,7 @@ Polling and a relational store are starting points. They are revisited if measur
 
 | Signal | What is captured | How it is used |
 |---|---|---|
-| Structured logs | Request ID, operation, duration, outcome and a sanitised error code. Never notes, VINs, tokens or raw payloads. The prototype writes the same JSON events to the browser console, including client errors. | Find a support report by request ID (the UI shows a short reference on failures). Separate entitlement, inventory, conflict and storage failures. |
+| Structured logs | Request ID, operation, duration, outcome and a sanitised error code. Never notes, VINs, tokens or raw payloads. The prototype writes the same JSON events to the browser console, including client errors. | Find a support report by request ID (the UI shows a short reference when loading the list fails). Separate entitlement, inventory, conflict and storage failures. |
 | Metrics | Request and error counts by operation and outcome; latency histograms for list and save; source verification lag; end-to-end stock update delay; conflicts counted separately from failures. Bounded labels only. | Dashboards for availability, latency and freshness side by side. |
 | Traces | Context propagated from browser to API to inventory adapter and database. Spans for authorisation, stock lookup, batch action read and save transaction. Slow and failed traces retained. | Follow a slow list or failed save to the component responsible. |
 | Business audit | Actor, episode, change, time and request ID, written in the save transaction. | Reconstruct who decided what when a change is disputed. |
@@ -259,13 +259,13 @@ Page the dashboard on-call for sustained error-budget burn or repeated save fail
 | Maintainability | The UI depends only on the typed `InventoryApi` contract. Business rules live in pure functions. Outcomes are typed, not thrown. | Generate or check the HTTP adapter against `openapi.yaml`. Run `tests/contract.test.ts` against both adapters. |
 | Observability | Every API call logs operation, request ID, duration and outcome; client errors are logged; notes are excluded (asserted by tests). | Export to Keyloop telemetry; dashboards for latency, failures, conflicts and freshness; prove a failed save can be traced and a stopped feed alerts. |
 
-**Test evidence** · 42 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging, untrusted stored data) and 18 Playwright scenarios covering the manager workflow, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, feed outage, and end-user security checks (injected markup, Content Security Policy, tampered storage and crafted links). All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
+**Test evidence** · 43 unit and contract tests (architecture boundary, aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging, untrusted stored data) and 18 Playwright scenarios covering the manager workflow, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, feed outage, and end-user security checks (injected markup, Content Security Policy, tampered storage and crafted links). All run in CI on every pull request and push to `main`. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
 
 ## 8. How GenAI assisted the design phase
 
 I used AI as a research assistant and drafter, and a second AI as an independent reviewer. I kept the decisions.
 
-**Research.** Before designing, I used AI to understand Keyloop's business and what Vehicle Hub does publicly, keeping verified facts apart from assumptions. That showed stock search and slow-moving stock reports already exist, but no workflow for recording a manager's decision. So the feature is an aging view inside Vehicle Hub, and the manager's plan is the one new business record.
+**Research.** Before designing, I used AI to understand Keyloop's business and what Vehicle Hub does publicly, keeping verified facts apart from assumptions. Keyloop's public material describes stock search and reports that surface slow-moving stock, but does not describe a way to record a manager's decision on each vehicle. I assumed that is the gap, to confirm with the Vehicle Hub team: the feature is an aging view inside Vehicle Hub, and the manager's plan is the one new business record.
 
 **Edge cases.** AI helped work through day 90 versus day 91, branch transfers, return to stock and a sale during editing. Those cases drove two decisions: plans attach to a stock episode rather than a VIN, and every save carries a version so nothing is overwritten silently.
 
@@ -280,4 +280,4 @@ The dashboard itself uses a deterministic aging rule and records decisions made 
 - [Keyloop Vehicle Hub](https://keyloop.com/vehicle-hub): stock management, filtering and reporting.
 - [Keyloop Supply](https://keyloop.com/supply): product context within Fusion.
 - [Keyloop Cloud and AWS](https://keyloop.com/blog/company/keyloop-partners-with-aws-to-power-keyloop-cloud): Fusion hosting foundation.
-- [Keyloop Inventory Vehicles API](https://developer.keyloop.io/console/inventory-vehicles/): an example of Keyloop's published OpenAPI 3 partner interfaces. Internal Vehicle Hub contracts require confirmation.
+- [Keyloop Inventory Vehicles API](https://developer.keyloop.io/console/inventory-vehicles/): an example of Keyloop's published REST partner interfaces (create, reserve and update prices). Internal Vehicle Hub contracts require confirmation.

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ActionRecord, FilterOptions, InventoryRow, InventoryView, ListQuery } from '../api/contract';
-import type { MockInventoryApi } from '../api/mock/mockInventoryApi';
+import type { ActionRecord, DemoControls, FilterOptions, InventoryApi, InventoryRow, InventoryView, ListQuery } from '../api/contract';
 import { ACTION_LABELS } from '../domain/actions';
 import { AGE_BANDS, type AgeBand } from '../domain/aging';
 import { ActionEditor } from './ActionEditor';
@@ -13,7 +12,9 @@ type PageSize = (typeof PAGE_SIZES)[number];
 const MANAGERS = ['Alex Morgan', 'Sam Patel'] as const;
 
 interface Props {
-  api: MockInventoryApi;
+  api: InventoryApi;
+  /** Prototype-only controls; omitted when running against a real backend. */
+  demo?: DemoControls;
   timeZone: string;
 }
 
@@ -26,7 +27,7 @@ interface Filters {
 
 const NO_FILTERS: Filters = { make: '', model: '', branchId: '', ageBand: 'any' };
 
-export function App({ api, timeZone }: Props) {
+export function App({ api, demo, timeZone }: Props) {
   const [view, setView] = useState<InventoryView>('aging');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // Cursor stack: index 0 is the first page.
@@ -35,7 +36,7 @@ export function App({ api, timeZone }: Props) {
   const [options, setOptions] = useState<FilterOptions | null>(null);
   const [editing, setEditing] = useState<InventoryRow | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [feedPaused, setFeedPaused] = useState(api.isFeedPaused());
+  const [feedPaused, setFeedPaused] = useState(demo?.isFeedPaused() ?? false);
   // The signed-in manager would come from Keyloop identity; the demo lets a reviewer switch per tab.
   const [actor, setActor] = useState<string>(() => sessionStorage.getItem('demo.actor') ?? MANAGERS[0]);
 
@@ -63,7 +64,7 @@ export function App({ api, timeZone }: Props) {
   }, [actor]);
 
   // Another tab saved or cleared a plan: refresh now instead of waiting for the next poll.
-  useEffect(() => api.onExternalChange(refresh), [api, refresh]);
+  useEffect(() => demo?.onExternalChange(refresh), [demo, refresh]);
 
   useEffect(() => {
     if (!toast) return;
@@ -305,45 +306,47 @@ export function App({ api, timeZone }: Props) {
         </nav>
       </section>
 
-      <footer className="demo-controls" aria-label="Demo controls">
-        <strong>Demo controls</strong>
-        <span className="muted small">Synthetic data. Plans are stored in this browser only.</span>
-        {feedPaused ? (
+      {demo && (
+        <footer className="demo-controls" aria-label="Demo controls">
+          <strong>Demo controls</strong>
+          <span className="muted small">Synthetic data. Plans are stored in this browser only.</span>
+          {feedPaused ? (
+            <button
+              className="secondary"
+              onClick={() => {
+                demo.resumeFeed();
+                setFeedPaused(false);
+                refresh();
+              }}
+            >
+              Restore inventory feed
+            </button>
+          ) : (
+            <button
+              className="secondary"
+              onClick={() => {
+                // Simulate an outage that began three minutes ago: the API stays up, verification stops.
+                demo.pauseFeed(180_000);
+                setFeedPaused(true);
+                refresh();
+              }}
+            >
+              Simulate feed outage
+            </button>
+          )}
           <button
             className="secondary"
             onClick={() => {
-              api.resumeFeed();
-              setFeedPaused(false);
+              demo.resetData();
+              resetPaging();
               refresh();
+              setToast('Demo plans reset');
             }}
           >
-            Restore inventory feed
+            Reset demo plans
           </button>
-        ) : (
-          <button
-            className="secondary"
-            onClick={() => {
-              // Simulate an outage that began three minutes ago: the API stays up, verification stops.
-              api.pauseFeed(180_000);
-              setFeedPaused(true);
-              refresh();
-            }}
-          >
-            Simulate feed outage
-          </button>
-        )}
-        <button
-          className="secondary"
-          onClick={() => {
-            api.resetData();
-            resetPaging();
-            refresh();
-            setToast('Demo plans reset');
-          }}
-        >
-          Reset demo plans
-        </button>
-      </footer>
+        </footer>
+      )}
 
       {editing && (
         <ActionEditor

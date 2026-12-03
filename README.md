@@ -15,7 +15,7 @@ An Aging Stock view for dealership managers: a filterable list of every vehicle 
 
 ## Quick start
 
-Requires Node.js 20 or later.
+Requires Node.js 20.19 or later (or 22.12 or later).
 
 ```bash
 npm ci
@@ -28,7 +28,7 @@ The demo opens on the **Aging stock** view. Data is synthetic and plans are stor
 
 ```bash
 npm run typecheck    # strict TypeScript
-npm test             # 42 unit and contract tests (Vitest)
+npm test             # 43 unit, contract and architecture tests (Vitest)
 npm run build        # production build in dist/
 npx playwright install chromium   # first time only
 npm run test:e2e     # 18 browser scenarios (Playwright)
@@ -41,7 +41,7 @@ To run the browser tests with an already installed Chrome instead of downloading
 CHROME_PATH=/path/to/chrome npm run test:e2e
 ```
 
-CI runs the same steps, plus a dependency audit, on every push and pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Merges to `main` also publish the live demo ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)).
+CI runs the same steps, plus a dependency audit, on every pull request and push to `main` ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Merges to `main` also publish the live demo ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)).
 
 ## What to try in the demo
 
@@ -69,7 +69,7 @@ e2e/               Playwright scenarios for the manager workflow
 docs/              System design, diagrams, OpenAPI contract
 ```
 
-The UI depends only on `InventoryApi`. Replacing the mock with an HTTP adapter for the real Vehicle Hub API means implementing that interface and changing `src/app/demoApi.ts`; `tests/contract.test.ts` defines the behaviour both adapters must share.
+The UI depends only on `InventoryApi` (demo-only controls come through an optional `DemoControls` interface). Replacing the mock with an HTTP adapter for the real Vehicle Hub API means implementing that interface and changing `src/app/demoApi.ts`; `tests/architecture.test.ts` keeps the views free of mock imports, and `tests/contract.test.ts` defines the behaviour both adapters must share.
 
 ## Limitations of the prototype
 
@@ -80,7 +80,7 @@ The UI depends only on `InventoryApi`. Replacing the mock with an HTTP adapter f
 
 ## AI Collaboration Narrative
 
-**Strategy.** I treated the AI agents the way I treat a delivery team: agree what "done" means, delegate the work, have someone other than the author review it, and accept nothing without evidence. I used one agent to research and draft the design, a second to review it against the brief, and a coding agent to build this repository under constraints I approved: React and strict TypeScript, business rules and the API contract before any UI, and no claim in the docs without a test behind it.
+**Strategy.** I treated the AI agents the way I treat a delivery team: agree what "done" means, delegate the work, have someone other than the author review it, and accept nothing without evidence. I used one agent to research and draft the design, a second to review it against the brief, and a coding agent to build this repository under constraints I approved: React and strict TypeScript, business rules and the API contract before any UI, and no claim about the prototype's behaviour without a test behind it.
 
 **Verification.**
 - Rule tests were mutation-checked: breaking the aging rule (`>` to `>=`) or removing the version check makes them fail.
@@ -89,4 +89,4 @@ The UI depends only on `InventoryApi`. Replacing the mock with an HTTP adapter f
 - After the first build, every change went through a pull request that I reviewed and merged. One went back for changes ("No plan needed" sat next to an Add plan button; the rule is now enforced in the API too), and one was closed unmerged as outside the brief.
 - What a frontend prototype cannot prove (shared persistence, server-side permissions, performance at scale) is listed as a limitation and a production requirement, not presented as done.
 
-**Quality.** Strict TypeScript, typed business outcomes the UI must handle explicitly, CI on every push, and commit messages that record what was found and how it was verified.
+**Quality.** Strict TypeScript, typed business outcomes the UI must handle explicitly, CI on every pull request, and commit messages that record what was found and how it was verified.

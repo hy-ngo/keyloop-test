@@ -126,6 +126,20 @@ export interface InventoryApi {
   getActionHistory(episodeId: string): Promise<ActionHistoryEntry[]>;
 }
 
+/**
+ * Optional hooks the prototype uses to demonstrate behaviour a real backend
+ * would show on its own: a stalled inventory feed, a reset, and changes made
+ * in another tab. The dashboard works without them.
+ */
+export interface DemoControls {
+  isFeedPaused(): boolean;
+  pauseFeed(backdateMs?: number): void;
+  resumeFeed(): void;
+  resetData(): void;
+  /** Calls back when plans change in another tab; returns an unsubscribe function. */
+  onExternalChange(callback: () => void): () => void;
+}
+
 /** Thrown for transport-level failures (timeouts, network, 5xx). Business outcomes are returned, not thrown. */
 export class ApiError extends Error {
   constructor(
