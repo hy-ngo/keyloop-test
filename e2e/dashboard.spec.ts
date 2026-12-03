@@ -1,0 +1,197 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Day-91 Ford Puma (aging) and day-90 Kia Sportage (not aging) from the fixtures.
+const DAY_91 = 'ep-017';
+const DAY_90 = 'ep-016';
+
+async function open(page: Page, params = 'latency=0') {
+  await page.goto(`/?${params}`);
+  await expect(page.locator('table')).toBeVisible();
+}
+
+async function filterTo(page: Page, make: string, model: string) {
+  await page.getByLabel('Make').selectOption(make);
+  await page.getByLabel('Model').selectOption(model);
+}
+
+test.beforeEach(async ({ page }) => {
+  // Each test starts with no saved plans.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('e2e.initialised')) {
+      localStorage.clear();
+      sessionStorage.setItem('e2e.initialised', '1');
+    }
+  });
+});
+
+test('shows aging stock prominently, oldest first, and excludes day 90', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('button', { name: /Aging stock/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('result-count')).toContainText('of 15');
+  const firstDays = page.locator('tbody tr').first().locator('.days');
+  await expect(firstDays).toHaveText('245');
+
+  await filterTo(page, 'Ford', 'Puma');
+  await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('91');
+  await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Aging');
+
+  await page.getByLabel('Make').selectOption('Kia');
+  await page.getByLabel('Model').selectOption('Sportage');
+  await expect(page.getByTestId(`row-${DAY_90}`)).toHaveCount(0);
+  await page.getByRole('button', { name: /All stock/ }).click();
+  await expect(page.getByTestId(`row-${DAY_90}`)).toBeVisible();
+  await expect(page.getByTestId(`row-${DAY_90}`).getByText('Aging', { exact: true })).toHaveCount(0);
+});
+
+test('filters by make, model, branch and age', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: /All stock/ }).click();
+  await page.getByLabel('Branch').selectOption({ label: 'Leeds' });
+  await page.getByLabel('Age').selectOption('121+');
+  const rows = page.locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  for (const row of await rows.all()) await expect(row).toContainText('Leeds');
+
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByLabel('Age').selectOption('unknown');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('Age unknown');
+});
+
+test('pages through results with a stable order', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: /All stock/ }).click();
+  await expect(page.getByTestId('result-count')).toHaveText(/Showing 1 to 10 of 36/);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByTestId('result-count')).toHaveText(/Showing 11 to 20 of 36/);
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.locator('tbody tr').first().locator('.days')).toHaveText('245');
+});
+
+test('manager records, edits and clears a plan; it persists across reload with history', async ({ page }) => {
+  await open(page);
+  await filterTo(page, 'Ford', 'Puma');
+  await page.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+  await page.getByLabel('Proposed action').selectOption('PRICE_REDUCTION_PLANNED');
+  await page.getByLabel('Note (optional)').fill('Reduce by £750 before the weekend');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Plan saved: Price Reduction Planned' })).toBeVisible();
+
+  const row = page.getByTestId(`row-${DAY_91}`);
+  await expect(row).toContainText('Price Reduction Planned');
+  await expect(row).toContainText('Alex Morgan');
+
+  await page.reload();
+  await filterTo(page, 'Ford', 'Puma');
+  await expect(row).toContainText('Price Reduction Planned');
+
+  await page.getByRole('button', { name: 'Edit plan for STK-10417' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Note (optional)')).toHaveValue('Reduce by £750 before the weekend');
+  await expect(dialog.getByLabel('Change history')).toContainText('Price Reduction Planned');
+  await dialog.getByRole('button', { name: 'Clear plan' }).click();
+  await expect(row).toContainText('Needs a plan');
+});
+
+test('"Needs a plan" drops a vehicle once it has a plan', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: /Needs a plan/ }).click();
+  await expect(page.getByTestId('result-count')).toContainText('of 15');
+  await page.getByRole('button', { name: 'Add plan for STK-10430' }).click();
+  await page.getByLabel('Proposed action').selectOption('SEND_TO_AUCTION');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByTestId('result-count')).toContainText('of 14');
+  await expect(page.getByTestId('row-ep-030')).toHaveCount(0);
+});
+
+test('two managers editing the same vehicle: the second sees a conflict and keeps their draft', async ({ context }) => {
+  const alex = await context.newPage();
+  const sam = await context.newPage();
+  for (const p of [alex, sam]) {
+    await open(p);
+    await filterTo(p, 'Ford', 'Puma');
+  }
+  await sam.getByLabel('Signed in as').selectOption('Sam Patel');
+
+  await alex.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+  await sam.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+
+  await alex.getByLabel('Proposed action').selectOption('PRICE_REDUCTION_PLANNED');
+  await alex.getByRole('button', { name: 'Save plan' }).click();
+  await expect(alex.getByRole('status').filter({ hasText: 'Plan saved' })).toBeVisible();
+
+  await sam.getByLabel('Proposed action').selectOption('SEND_TO_AUCTION');
+  await sam.getByLabel('Note (optional)').fill('Auction on Friday');
+  await sam.getByRole('button', { name: 'Save plan' }).click();
+
+  const conflict = sam.getByRole('alert').filter({ hasText: 'changed by someone else' });
+  await expect(conflict).toContainText('Price Reduction Planned');
+  await expect(conflict).toContainText('Alex Morgan');
+  await expect(sam.getByLabel('Proposed action')).toHaveValue('SEND_TO_AUCTION');
+  await expect(sam.getByLabel('Note (optional)')).toHaveValue('Auction on Friday');
+  await expect(sam.getByRole('button', { name: 'Save plan' })).toBeDisabled();
+  await expect(sam.getByLabel('Change history')).toContainText('Alex Morgan');
+
+  await conflict.getByRole('button', { name: 'Keep my draft' }).click();
+  await sam.getByRole('button', { name: 'Save plan' }).click();
+  await expect(sam.getByTestId(`row-${DAY_91}`)).toContainText('Send to Auction');
+  await expect(sam.getByTestId(`row-${DAY_91}`)).toContainText('Sam Patel');
+});
+
+test('feed outage keeps stock visible, blocks saves without losing the draft, and recovers', async ({ page }) => {
+  await open(page);
+  await filterTo(page, 'Ford', 'Puma');
+  await page.getByRole('button', { name: 'Simulate feed outage' }).click();
+  await expect(page.getByTestId('stale-banner')).toBeVisible();
+  await expect(page.getByTestId(`row-${DAY_91}`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+  await page.getByLabel('Proposed action').selectOption('MARKETING_PUSH');
+  await page.getByLabel('Note (optional)').fill('Feature on homepage');
+  await expect(page.getByRole('button', { name: 'Save plan' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'Restore inventory feed' }).click();
+  await expect(page.getByTestId('stale-banner')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+  await page.getByLabel('Proposed action').selectOption('MARKETING_PUSH');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Marketing Push');
+});
+
+test('aging is stable across reload and moves on with the business date', async ({ page }) => {
+  await open(page);
+  await page.reload();
+  await filterTo(page, 'Ford', 'Puma');
+  await expect(page.getByTestId(`row-${DAY_91}`).locator('.days')).toHaveText('91');
+
+  // One business day later the day-90 vehicle becomes aging.
+  await open(page, 'latency=0&today=2026-12-04');
+  await expect(page.getByTestId('result-count')).toContainText('of 16');
+  await filterTo(page, 'Kia', 'Sportage');
+  await expect(page.getByTestId(`row-${DAY_90}`)).toContainText('91');
+});
+
+test('API calls emit structured logs without manager notes', async ({ page }) => {
+  const logs: string[] = [];
+  page.on('console', (m) => logs.push(m.text()));
+  await open(page);
+  await filterTo(page, 'Ford', 'Puma');
+  await page.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+  await page.getByLabel('Proposed action').selectOption('UNDER_REVIEW');
+  await page.getByLabel('Note (optional)').fill('secret-note-text');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Under Review');
+
+  const events = logs.flatMap((l) => {
+    try {
+      return [JSON.parse(l) as Record<string, unknown>];
+    } catch {
+      return [];
+    }
+  });
+  const save = events.find((e) => e.op === 'saveAction');
+  expect(save).toMatchObject({ outcome: 'saved', service: 'aging-dashboard' });
+  expect(save?.requestId).toBeTruthy();
+  expect(logs.join('\n')).not.toContain('secret-note-text');
+});

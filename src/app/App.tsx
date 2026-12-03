@@ -94,14 +94,14 @@ export function App({ api, timeZone }: Props) {
           <h1>Aging Stock</h1>
         </div>
         <div className="topbar-meta">
-          <label className="inline-field">
-            <span>Signed in as</span>
-            <select value={actor} onChange={(e) => setActor(e.target.value)}>
+          <div className="inline-field">
+            <label htmlFor="actor">Signed in as</label>
+            <select id="actor" value={actor} onChange={(e) => setActor(e.target.value)}>
               {MANAGERS.map((m) => (
                 <option key={m}>{m}</option>
               ))}
             </select>
-          </label>
+          </div>
           {data && (
             <p className="muted small" data-testid="business-date">
               Business date {formatDate(data.businessDate)} (demo clock, {timeZone})
@@ -158,27 +158,27 @@ export function App({ api, timeZone }: Props) {
       </nav>
 
       <section className="filters" aria-label="Filters">
-        <label className="field">
-          <span>Make</span>
-          <select value={filters.make} onChange={(e) => updateFilters({ make: e.target.value, model: '' })}>
+        <div className="field">
+          <label htmlFor="filter-make">Make</label>
+          <select id="filter-make" value={filters.make} onChange={(e) => updateFilters({ make: e.target.value, model: '' })}>
             <option value="">All makes</option>
             {options?.makes.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
-        </label>
-        <label className="field">
-          <span>Model</span>
-          <select value={filters.model} onChange={(e) => updateFilters({ model: e.target.value })} disabled={!filters.make}>
+        </div>
+        <div className="field">
+          <label htmlFor="filter-model">Model</label>
+          <select id="filter-model" value={filters.model} onChange={(e) => updateFilters({ model: e.target.value })} disabled={!filters.make}>
             <option value="">{filters.make ? 'All models' : 'Choose a make first'}</option>
             {models.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
-        </label>
-        <label className="field">
-          <span>Branch</span>
-          <select value={filters.branchId} onChange={(e) => updateFilters({ branchId: e.target.value })}>
+        </div>
+        <div className="field">
+          <label htmlFor="filter-branch">Branch</label>
+          <select id="filter-branch" value={filters.branchId} onChange={(e) => updateFilters({ branchId: e.target.value })}>
             <option value="">All branches</option>
             {options?.branches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -186,17 +186,17 @@ export function App({ api, timeZone }: Props) {
               </option>
             ))}
           </select>
-        </label>
-        <label className="field">
-          <span>Age</span>
-          <select value={filters.ageBand} onChange={(e) => updateFilters({ ageBand: e.target.value as AgeBand })}>
+        </div>
+        <div className="field">
+          <label htmlFor="filter-age">Age</label>
+          <select id="filter-age" value={filters.ageBand} onChange={(e) => updateFilters({ ageBand: e.target.value as AgeBand })}>
             {AGE_BANDS.map((b) => (
               <option key={b.value} value={b.value}>
                 {b.label}
               </option>
             ))}
           </select>
-        </label>
+        </div>
         <button className="secondary" onClick={() => updateFilters(NO_FILTERS)} disabled={JSON.stringify(filters) === JSON.stringify(NO_FILTERS)}>
           Clear filters
         </button>

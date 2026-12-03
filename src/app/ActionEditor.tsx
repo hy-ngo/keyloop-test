@@ -200,9 +200,10 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
             if (code !== '' && canSave) void submit(code);
           }}
         >
-          <label className="field">
-            <span>Proposed action</span>
+          <div className="field">
+            <label htmlFor="plan-action">Proposed action</label>
             <select
+              id="plan-action"
               value={code}
               onChange={(e) => {
                 setCode(e.target.value as ActionCode | '');
@@ -217,11 +218,12 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <label className="field">
-            <span>Note (optional)</span>
+          <div className="field">
+            <label htmlFor="plan-note">Note (optional)</label>
             <textarea
+              id="plan-note"
               value={note}
               maxLength={NOTE_MAX_LENGTH}
               rows={3}
@@ -235,7 +237,7 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
             <span className="muted small">
               {note.length}/{NOTE_MAX_LENGTH}
             </span>
-          </label>
+          </div>
 
           <p className="muted small">Saving records the plan only. Price changes still go through the pricing workflow.</p>
 
