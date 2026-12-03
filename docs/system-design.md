@@ -194,6 +194,8 @@ Security: tenant and branch scope come from trusted entitlements on every reques
 
 ## 7. Delivery plan and release gates
 
+Team shape, ownership, timeline, risks and ways of working are in [`delivery-plan.md`](delivery-plan.md). The stages and release gates are:
+
 | Stage | Work and exit condition |
 |---|---|
 | Discovery | Vehicle Hub, inventory and identity owners confirm the runtime, the authoritative stock-entry date, an episode ID that survives branch transfers, branch-scoped queries and a measurable freshness signal. Agree action codes with pilot managers. |
@@ -217,21 +219,17 @@ Security: tenant and branch scope come from trusted entitlements on every reques
 
 ## 9. How GenAI assisted the design phase
 
-I used two AI tools in different roles: ChatGPT as domain researcher and design drafter, and Claude as an independent reviewer and, later, as the coding agent. I set the direction, challenged the output and made the decisions recorded in this document.
+I used AI as a research assistant and drafter, and a second AI as an independent reviewer. I kept the decisions.
 
-**1. Research before design.** Before designing anything, I used ChatGPT to understand Keyloop's business, what Vehicle Hub does publicly and what is known about its technology. I asked it to separate verified facts, with sources, from assumptions. That showed Vehicle Hub already has stock search and slow-moving stock reporting, but no visible workflow for recording a manager's decision. So I scoped the feature as an aging view inside Vehicle Hub rather than a standalone product, with the proposed action as the one new business record.
+**Research.** Before designing, I used AI to understand Keyloop's business and what Vehicle Hub does publicly, keeping verified facts apart from assumptions. That showed stock search and slow-moving stock reports already exist, but no workflow for recording a manager's decision. So the feature is an aging view inside Vehicle Hub, and the manager's plan is the one new business record.
 
-**2. Drafting and edge cases.** It drafted the architecture and worked through day 90 versus day 91, branch transfers, return to stock and a sale during editing. These cases led to attaching plans to a stock episode rather than a VIN, and to a version check before accepting an edit.
+**Edge cases.** AI helped work through day 90 versus day 91, branch transfers, return to stock and a sale during editing. Those cases drove two decisions: plans attach to a stock episode rather than a VIN, and every save carries a version so nothing is overwritten silently.
 
-**3. Where I overruled or pushed back.**
-- *Language.* It built the first prototype in plain JavaScript to avoid a build step. I rejected that because Keyloop's public roles name React and TypeScript and the mock-to-real boundary needs a typed contract.
-- *Coverage of the brief.* I judged its first document weak on the required diagram, component, data-flow, technology and observability sections and had them rewritten against the brief.
-- *Claims without evidence.* Its first readiness review rested on what the design proposed, not on what the code proved. I asked for a second review against the acceptance criteria. It found four gaps: ages reset on reload, a conflict lost the manager's draft, a healthy mock always looked fresh, and there were no checked-in tests.
-- *Independent review.* I then had Claude review the design against the brief without having seen it being written. It found that this GenAI section was missing, that open questions were deferred instead of resolved as assumptions, that the targets had no load figures and that the frontend architecture was underspecified. Sections 1, 2 and 6 were revised in response.
+**Challenge and review.** I sent the first draft back where it did not meet the brief or Keyloop's stack, for example moving the prototype to TypeScript. A separate AI that had not written the design then reviewed it against the brief; its findings led to the assumptions in section 1, the load figures behind the targets in section 6 and the prototype diagram in section 2.
 
-**4. What I did not take on trust.** Any statement about Keyloop's internal systems is treated as an assumption unless public Keyloop material supports it; those are the discovery gates in section 7. Behaviour is proven by tests that run in CI, not by the AI's description of its own work.
+**Trust.** Statements about Keyloop's internal systems are treated as assumptions unless public material supports them; they are the discovery gates in section 7. Behaviour is proven by tests in CI, not by an AI's description of its own work.
 
-GenAI was used for research, design and review. The dashboard itself uses a deterministic aging rule and records decisions made by managers. The implementation process is described in the README's AI Collaboration Narrative.
+The dashboard itself uses a deterministic aging rule and records decisions made by managers.
 
 ## 10. Glossary and references
 

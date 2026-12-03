@@ -9,6 +9,7 @@ An Aging Stock view for dealership managers: a filterable list of every vehicle 
 | System Design Document | [`docs/system-design.md`](docs/system-design.md) |
 | API contract (OpenAPI 3) | [`docs/openapi.yaml`](docs/openapi.yaml) |
 | AI Collaboration Narrative | [below](#ai-collaboration-narrative), with the full log in [`docs/ai-collaboration.md`](docs/ai-collaboration.md) |
+| Delivery plan for a team | [`docs/delivery-plan.md`](docs/delivery-plan.md) |
 | Tests | [`tests/`](tests) (unit and contract), [`e2e/`](e2e) (browser) |
 
 ## Quick start
@@ -89,37 +90,14 @@ The reasoning, assumptions and production design are in the [System Design Docum
 
 ## AI Collaboration Narrative
 
-### Strategy
+**Strategy.** I treated the AI agents the way I treat a delivery team: agree what "done" means, delegate the work, have someone other than the author review it, and accept nothing without evidence. I used one agent to research and draft the design, a second to review it against the brief, and a coding agent to build this repository under constraints I approved: React and strict TypeScript, business rules and the API contract before any UI, and no claim in the docs without a test behind it.
 
-I used AI in three distinct roles and kept the decisions with me.
+**Verification.**
+- Rule tests were mutation-checked: breaking the aging rule (`>` to `>=`) or removing the version check makes them fail.
+- The UI was reviewed by screenshot before browser tests were written, which found two defects (stale change history after a conflict, stale list after closing the editor).
+- The first browser test run found a labelling defect that hurt accessibility. Fixed, then run three times in a row to rule out flakiness.
+- What a frontend prototype cannot prove (shared persistence, server-side permissions, performance at scale) is listed as a limitation and a release gate, not presented as done.
 
-1. **Research and design (ChatGPT).** Domain research on Keyloop and Vehicle Hub first, with verified facts kept apart from assumptions, then the architecture and edge cases. Details are in section 9 of the design document.
-2. **Independent review (Claude).** I gave Claude the brief and the design and asked for a critical review against the brief. It found the missing GenAI section, open questions left as "discovery items" instead of stated assumptions, targets without load figures, and a demo link reviewers could not open. I also asked why Keyloop listed agentic coding tools; the answer was that they want to see an agent directed on a real codebase, with the process visible. That led me to start this repository from scratch.
-3. **Implementation (Claude Code as coding agent).** The agent worked in this repository under constraints I set from the review: React and strict TypeScript to match Keyloop's stack, a typed contract between UI and backend, the review findings as acceptance criteria, small reviewable commits, and nothing reported as done unless a test proved it.
+**Quality.** Strict TypeScript, typed business outcomes the UI must handle explicitly, CI on every push, and commit messages that record what was found and how it was verified.
 
-### How the work was ordered
-
-Contract and rules came before UI, so the UI could only be built on behaviour that already had tests:
-
-1. Scaffold with strict compiler settings.
-2. Domain rules and the `InventoryApi` contract, then the mock adapter, then **32 tests**, before any UI.
-3. UI built against the contract, then reviewed visually with screenshots.
-4. Browser tests for each workflow the brief and the review called for.
-
-### How the output was verified
-
-- **Mutation checks.** All 32 tests passed on the first run, which is a warning sign rather than a success. The agent deliberately broke the aging rule (`>` to `>=`) and removed the version check: 5 tests and 1 test failed respectively, then the code was restored. This proved the tests guard the rules that matter.
-- **Visual review.** Screenshots of the list, the editor and a two-tab conflict were inspected before writing browser tests. That review found two bugs: the change history stayed stale after a conflict, and the list kept old data after closing the editor.
-- **Browser tests as a check on the UI.** The first Playwright run failed 7 of 9 tests because the filter labels gave the selects the wrong accessible name ("Model Choose a make first"). This was a real accessibility defect, fixed with explicit label associations.
-- **Flakiness check.** The browser suite was run three times in a row (27/27) before committing.
-- **Cross-checking another AI's work.** I gave the agent the earlier ChatGPT prototype as reference. It adopted three ideas that were better than its own (Web Locks for cross-tab writes, refreshing other tabs on storage changes, a native modal dialog with focus return) and explained why the rest was weaker (no idempotency, no audit history, offset paging, errors as exceptions). Each adopted idea has a test, and the cross-tab test was checked by disabling the listener and watching it fail.
-- **No unverified claims.** Things the prototype cannot prove (shared persistence, server-side permissions, real query performance) are listed as limitations and release gates, not presented as done.
-
-### Ensuring quality
-
-- Strict TypeScript, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
-- Business outcomes are typed results, so the UI must handle conflict, stale inventory and ineligible vehicles explicitly.
-- Tests assert behaviour from the brief and the design, not implementation details.
-- Every commit message records what changed, what was found and how it was verified. The commit history is the audit trail of the collaboration.
-
-The full log, with the prompts and decisions at each step, is in [`docs/ai-collaboration.md`](docs/ai-collaboration.md).
+How I would run this with an engineering team is in [`docs/delivery-plan.md`](docs/delivery-plan.md). A short log of each phase is in [`docs/ai-collaboration.md`](docs/ai-collaboration.md).

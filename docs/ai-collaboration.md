@@ -24,30 +24,28 @@ Representative prompts and what came of them:
 
 Where the output was challenged:
 
-- **JavaScript.** The first prototype used plain JavaScript for a no-build demo. I asked why not TypeScript, given Keyloop's stack. It agreed and migrated.
+- **JavaScript.** The first prototype used plain JavaScript for a no-build demo. I asked for TypeScript, given Keyloop's stack. It agreed and migrated.
 - **Coverage.** I said the document did not cover the five required sections well. They were rewritten.
-- **Thoroughness.** I told it its suggestions "weren't very thorough against the requirements" and asked for another review. That review found ages resetting on reload, conflicts discarding drafts, freshness that could never go stale and no checked-in tests.
+- **Thoroughness.** I asked for another review because the solution did not fully cover the requirements. It then found ages resetting on reload, conflicts discarding drafts, freshness that could never go stale and no checked-in tests.
 
 ## Phase 2: independent review (Claude)
 
-I gave Claude the brief (PDF) and the design document and asked for a review against the brief. Findings, ordered by impact:
+I briefed Claude, gave it the design document and asked for a review against the brief.
 
-1. The GenAI section required by the brief was missing. (I had asked ChatGPT to remove an earlier version.)
-2. Open questions were deferred to "discovery" instead of resolved as documented assumptions, which the brief asks for.
-3. Service targets had no load figures.
-4. The frontend architecture, which is the implemented layer, was a four-box diagram.
-5. The design document claimed a Playwright suite that, according to the transcript, had never been executed.
-6. The demo link only worked for my ChatGPT account.
-
-I also asked why the brief lists agentic coding tools. The answer: they are free, and every one of them is an agent that works on a repository, which signals that Keyloop wants to see an agent directed on a real codebase, with a visible process. That is why the implementation was restarted in this repository.
+| Finding | Action |
+|---|---|
+| Open questions were deferred to "discovery" instead of resolved as documented assumptions, which the brief asks for. | Added an Assumptions section to the design. |
+| Service targets had no load figures. | Tied the targets to a stated scale. |
+| The frontend, the implemented layer, had only a high-level diagram. | Added a component diagram of the prototype. |
+| Test claims in the design were not backed by executed tests. | Rebuilt the implementation in this repository with CI, so every claim runs on each push. |
 
 ## Phase 3: implementation (Claude Code)
 
 ### Constraints given to the agent
 
-- Use my personal GitHub account; build from scratch "the right way".
-- Follow the review: React and strict TypeScript, typed contract, tests that prove behaviour, a design document that matches the code.
-- Commit in meaningful steps with honest messages; do not recreate the earlier history.
+- React and strict TypeScript, matching Keyloop's public stack.
+- The review findings as acceptance criteria: typed contract, tests that prove behaviour, a design document that matches the code.
+- Commit in meaningful steps with honest messages.
 
 ### Sequence and evidence
 
@@ -58,6 +56,7 @@ I also asked why the brief lists agentic coding tools. The answer: they are free
 | UI | `feat: build Aging Stock dashboard UI` | Screenshots reviewed. Found and fixed stale history after a conflict and stale list after closing the editor. |
 | Browser tests and CI | `test: add Playwright ...` | First run: 7 of 9 failed on label accessibility, a real defect, fixed. Then 9/9, and 27/27 with `--repeat-each=3`. |
 | Documentation | `docs: ...` | Design updated to match the code and the review; OpenAPI checked for unresolved references. |
+| Hardening | `feat: cross-tab write lock ...` | Cross-tab write lock, cross-tab refresh and a native modal dialog. +3 tests; the cross-tab test fails when its listener is removed. |
 
 ### Decisions the agent made that I reviewed
 
@@ -65,21 +64,6 @@ I also asked why the brief lists agentic coding tools. The answer: they are free
 - "Simulate feed outage" back-dates the last verification by three minutes so the stale state appears immediately; the real threshold stays 120 seconds and is unit-tested.
 - Clearing a plan is allowed for any vehicle; recording a new plan requires an aging vehicle.
 - A per-tab "Signed in as" switch exists only to demonstrate two-manager conflicts.
-
-### Cross-checking the earlier ChatGPT prototype
-
-I gave the agent the ChatGPT source as a reference and asked it to take what was useful. It read the code without running it and compared it with this repository.
-
-| Idea in the ChatGPT version | Decision | Reason |
-|---|---|---|
-| `navigator.locks` around the read-check-write | **Adopted** | Closes the cross-tab race that this repository had listed as a limitation. |
-| Refresh on the browser `storage` event | **Adopted** | A plan saved in one tab shows in the other immediately, not after the 30 s poll. |
-| Native `<dialog>` with focus returned to the opener | **Adopted** | Proper focus trap, Escape handling and inert background, replacing a hand-built overlay. |
-| Free-text search and a sort toggle | Not adopted | Outside the brief; a sort toggle conflicts with the stable keyset order the paging relies on. |
-| Offset paging, errors thrown as exceptions, last-updated only (no history), no idempotency | Not adopted | Weaker than the current cursor paging, typed outcomes, audit history and idempotent saves. |
-| Clearing a plan requires the vehicle to still be aging | Not adopted | A manager should always be able to withdraw a plan. |
-
-Evidence: one new contract test for the lock, two new browser tests (cross-tab refresh; Escape and focus return). The cross-tab test fails when the storage listener is removed.
 
 ### Known limits
 
