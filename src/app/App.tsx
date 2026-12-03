@@ -8,7 +8,8 @@ import { formatDate, formatTime } from './format';
 import { InventoryTable } from './InventoryTable';
 import { useInventory } from './useInventory';
 
-export const PAGE_SIZE = 10;
+export const PAGE_SIZES = [10, 25, 50] as const;
+type PageSize = (typeof PAGE_SIZES)[number];
 const MANAGERS = ['Alex Morgan', 'Sam Patel'] as const;
 
 interface Props {
@@ -30,6 +31,7 @@ export function App({ api, timeZone }: Props) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // Cursor stack: index 0 is the first page.
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
+  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const [options, setOptions] = useState<FilterOptions | null>(null);
   const [editing, setEditing] = useState<InventoryRow | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -41,14 +43,14 @@ export function App({ api, timeZone }: Props) {
   const query: ListQuery = useMemo(
     () => ({
       view,
-      pageSize: PAGE_SIZE,
+      pageSize,
       ...(filters.make ? { make: filters.make } : {}),
       ...(filters.model ? { model: filters.model } : {}),
       ...(filters.branchId ? { branchId: filters.branchId } : {}),
       ...(filters.ageBand !== 'any' ? { ageBand: filters.ageBand } : {}),
       ...(cursor ? { cursor } : {}),
     }),
-    [view, filters, cursor],
+    [view, filters, cursor, pageSize],
   );
   const { data, loading, error, refresh } = useInventory(api, query);
 
@@ -85,7 +87,13 @@ export function App({ api, timeZone }: Props) {
   );
 
   const pageIndex = cursors.length - 1;
-  const firstRow = pageIndex * PAGE_SIZE + 1;
+  const firstRow = pageIndex * pageSize + 1;
+  const totalPages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1;
+  const rangeText = data
+    ? data.totalCount === 0
+      ? 'No vehicles'
+      : `Showing ${firstRow} to ${firstRow + data.rows.length - 1} of ${data.totalCount}`
+    : 'Loading…';
   const stale = data?.freshness.stale ?? false;
   const models = filters.make ? (options?.modelsByMake[filters.make] ?? []) : [];
 
@@ -207,12 +215,8 @@ export function App({ api, timeZone }: Props) {
 
       <section className="results" aria-busy={loading}>
         <div className="results-header">
-          <p className="muted small" data-testid="result-count">
-            {data
-              ? data.totalCount === 0
-                ? '0 vehicles'
-                : `Showing ${firstRow} to ${firstRow + data.rows.length - 1} of ${data.totalCount} · oldest first`
-              : 'Loading…'}
+          <p className="muted small">
+            {rangeText} · oldest first
           </p>
           {data && (
             <p className="muted small">
@@ -223,19 +227,41 @@ export function App({ api, timeZone }: Props) {
 
         {data && <InventoryTable rows={data.rows} timeZone={timeZone} onPlan={setEditing} />}
 
-        <div className="pager">
-          <button className="secondary" disabled={pageIndex === 0 || loading} onClick={() => setCursors((c) => c.slice(0, -1))}>
-            Previous
-          </button>
-          <span className="muted small">Page {pageIndex + 1}</span>
-          <button
-            className="secondary"
-            disabled={!data?.nextCursor || loading}
-            onClick={() => data?.nextCursor && setCursors((c) => [...c, data.nextCursor ?? undefined])}
-          >
-            Next
-          </button>
-        </div>
+        <nav className="pager" aria-label="Pagination">
+          <div className="inline-field">
+            <label htmlFor="page-size">Rows per page</label>
+            <select
+              id="page-size"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value) as PageSize);
+                resetPaging();
+              }}
+            >
+              {PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <span className="pager-status" data-testid="result-count" aria-live="polite">
+            {rangeText}
+            {data && data.totalCount > 0 && ` · Page ${pageIndex + 1} of ${totalPages}`}
+          </span>
+          <div className="button-row">
+            <button className="secondary" disabled={pageIndex === 0 || loading} onClick={() => setCursors((c) => c.slice(0, -1))}>
+              ‹ Previous
+            </button>
+            <button
+              className="secondary"
+              disabled={!data?.nextCursor || loading}
+              onClick={() => data?.nextCursor && setCursors((c) => [...c, data.nextCursor ?? undefined])}
+            >
+              Next ›
+            </button>
+          </div>
+        </nav>
       </section>
 
       <footer className="demo-controls" aria-label="Demo controls">
