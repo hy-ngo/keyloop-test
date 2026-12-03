@@ -27,10 +27,10 @@ The demo opens on the **Aging stock** view. Data is synthetic and plans are stor
 
 ```bash
 npm run typecheck    # strict TypeScript
-npm test             # 37 unit and contract tests (Vitest)
+npm test             # 40 unit and contract tests (Vitest)
 npm run build        # production build in dist/
 npx playwright install chromium   # first time only
-npm run test:e2e     # 13 browser scenarios (Playwright)
+npm run test:e2e     # 14 browser scenarios (Playwright)
 npm run check        # all of the above
 ```
 
@@ -44,7 +44,7 @@ CI runs the same steps on every push ([`.github/workflows/ci.yml`](.github/workf
 
 ## What to try in the demo
 
-1. **Aging stock.** Vehicles over 90 days, oldest first, with a red badge and highlighted row. The day-90 Kia Sportage (STK-10416) is not on this list; the day-91 Ford Puma (STK-10417) is. The reserved Toyota Yaris (STK-10421) is aging but shows "Reserved: deal in progress" and cannot take a new plan.
+1. **Aging stock.** Vehicles over 90 days, oldest first, tiered as Aging (91 to 120 days), Overaged (121 to 180) and Critical (181+), with the breakdown in the summary. The day-90 Kia Sportage (STK-10416) is not on this list; the day-91 Ford Puma (STK-10417) is. The reserved Toyota Yaris (STK-10421) is aging but shows "Reserved: deal in progress" and cannot take a new plan.
 2. **Filters.** Make, model, branch and age band. Switch to **All stock** to see every vehicle, including three with **Age unknown** (missing, malformed or future entry dates).
 3. **Record a plan.** Select **Add plan**, choose an action, add a note and save. Reload the page: the plan, who set it and when are still there. Open it again to see the change history or clear it.
 4. **Two managers.** Open the app in a second tab, switch **Signed in as** to Sam Patel, and edit the same vehicle in both tabs. A plan saved in one tab appears in the other within a second. If both edit at once, the second save shows a conflict with the other manager's plan next to the draft. Nothing is overwritten silently.

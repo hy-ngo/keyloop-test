@@ -12,7 +12,6 @@
   --warn-bg: #fff4dc;
   --ok: #1d7a46;
   --ok-bg: #e6f4ec;
-  --aging-row: #fff8f6;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -311,12 +310,35 @@ td {
   vertical-align: top;
 }
 
-tr.aging td {
-  background: var(--aging-row);
+/* Aging tiers: amber, red, dark red. The badge text carries the meaning; colour reinforces it. */
+tr.aging td:first-child {
+  box-shadow: inset 4px 0 0 var(--sev-color);
 }
 
-tr.aging td:first-child {
-  box-shadow: inset 4px 0 0 var(--alert);
+tr.tier-aging {
+  --sev-color: #b25e00;
+}
+
+tr.tier-overaged {
+  --sev-color: #c4271b;
+}
+
+tr.tier-overaged td {
+  background: #fff6f5;
+}
+
+tr.tier-critical {
+  --sev-color: #7a1010;
+}
+
+tr.tier-critical td {
+  background: #fdeceb;
+}
+
+.card-detail {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .vehicle {
@@ -336,10 +358,23 @@ tr.aging td:first-child {
   font-weight: 700;
 }
 
-.aging-badge {
+.severity-aging,
+.severity-overaged,
+.severity-critical {
   margin-left: 8px;
-  background: var(--alert);
   color: #fff;
+}
+
+.severity-aging {
+  background: #b25e00;
+}
+
+.severity-overaged {
+  background: #c4271b;
+}
+
+.severity-critical {
+  background: #7a1010;
 }
 
 .badge.unknown {

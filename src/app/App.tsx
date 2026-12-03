@@ -139,7 +139,12 @@ export function App({ api, timeZone }: Props) {
       {data && (
         <section className="summary" aria-label="Stock summary">
           <SummaryCard label="Vehicles in stock" value={data.summary.inStock} />
-          <SummaryCard label="Aging (over 90 days)" value={data.summary.aging} tone="alert" />
+          <SummaryCard
+            label="Aging (over 90 days)"
+            value={data.summary.aging}
+            tone="alert"
+            detail={`${data.summary.agingBySeverity.critical} critical · ${data.summary.agingBySeverity.overaged} overaged · ${data.summary.agingBySeverity.aging} aging`}
+          />
           <SummaryCard label="Needs a plan" value={data.summary.agingWithoutPlan} tone={data.summary.agingWithoutPlan ? 'alert' : 'ok'} />
           <SummaryCard label="Age unknown" value={data.summary.ageUnknown} tone="muted" />
         </section>
@@ -323,11 +328,16 @@ export function App({ api, timeZone }: Props) {
   );
 }
 
-function SummaryCard({ label, value, tone }: { label: string; value: number; tone?: 'alert' | 'ok' | 'muted' }) {
+function SummaryCard({ label, value, tone, detail }: { label: string; value: number; tone?: 'alert' | 'ok' | 'muted'; detail?: string }) {
   return (
     <div className={`card ${tone ?? ''}`}>
       <span className="card-value">{value}</span>
       <span className="card-label">{label}</span>
+      {detail && (
+        <span className="card-detail" data-testid="severity-breakdown">
+          {detail}
+        </span>
+      )}
     </div>
   );
 }

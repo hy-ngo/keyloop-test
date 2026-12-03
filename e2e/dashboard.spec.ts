@@ -47,9 +47,9 @@ test('filters by make, model, branch and age', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: /All stock/ }).click();
   await page.getByLabel('Branch').selectOption({ label: 'Leeds' });
-  await page.getByLabel('Age', { exact: true }).selectOption('121+');
+  await page.getByLabel('Age', { exact: true }).selectOption('181+');
   const rows = page.locator('tbody tr');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(2);
   for (const row of await rows.all()) await expect(row).toContainText('Leeds');
 
   await page.getByRole('button', { name: 'Clear filters' }).click();
@@ -250,4 +250,14 @@ test('a reserved aging vehicle is shown as aging but not flagged as needing a pl
   await expect(reserved.getByRole('button')).toHaveCount(0);
   await page.getByRole('button', { name: /Needs a plan/ }).click();
   await expect(reserved).toHaveCount(0);
+});
+
+test('aging stock is tiered so the oldest vehicles stand out', async ({ page }) => {
+  await open(page);
+  await expect(page.getByTestId('severity-breakdown')).toHaveText('3 critical · 4 overaged · 8 aging');
+  const rows = page.locator('tbody tr');
+  await expect(rows.first().locator('.badge')).toHaveText('Critical'); // 245 days
+  await expect(page.getByTestId('row-ep-025').locator('.badge')).toHaveText('Overaged'); // 134 days
+  await filterTo(page, 'Ford', 'Puma');
+  await expect(page.getByTestId(`row-${DAY_91}`).locator('.badge')).toHaveText('Aging');
 });

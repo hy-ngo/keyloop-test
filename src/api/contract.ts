@@ -7,7 +7,7 @@
  * (see docs/openapi.yaml). Both adapters must pass tests/contract.test.ts.
  */
 import type { ActionCode } from '../domain/actions';
-import type { AgeBand } from '../domain/aging';
+import type { AgeBand, AgingSeverity } from '../domain/aging';
 
 export type StockStatus = 'IN_STOCK' | 'RESERVED';
 
@@ -85,7 +85,13 @@ export interface ListResult {
   /** Rows matching the filters across all pages. */
   totalCount: number;
   /** Summary counts for the caller's scope, independent of the selected view. */
-  summary: { inStock: number; aging: number; agingWithoutPlan: number; ageUnknown: number };
+  summary: {
+    inStock: number;
+    aging: number;
+    agingBySeverity: Record<AgingSeverity, number>;
+    agingWithoutPlan: number;
+    ageUnknown: number;
+  };
   businessDate: string;
   freshness: Freshness;
 }

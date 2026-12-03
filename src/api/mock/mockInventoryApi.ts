@@ -13,7 +13,7 @@
  * fresh on every call so two tabs see each other's writes and conflicts.
  */
 import { isActionCode, normaliseNote } from '../../domain/actions';
-import { businessDateFor, daysInStock, isAging, matchesAgeBand } from '../../domain/aging';
+import { agingSeverity, businessDateFor, daysInStock, isAging, matchesAgeBand } from '../../domain/aging';
 import { needsPlan } from '../../domain/plans';
 import { newRequestId, type Logger } from '../../observability/logger';
 import {
@@ -169,6 +169,11 @@ export class MockInventoryApi implements InventoryApi {
         summary: {
           inStock: rows.length,
           aging: rows.filter((r) => r.isAging).length,
+          agingBySeverity: {
+            aging: rows.filter((r) => agingSeverity(r.daysInStock) === 'aging').length,
+            overaged: rows.filter((r) => agingSeverity(r.daysInStock) === 'overaged').length,
+            critical: rows.filter((r) => agingSeverity(r.daysInStock) === 'critical').length,
+          },
           agingWithoutPlan: rows.filter(needsPlan).length,
           ageUnknown: rows.filter((r) => r.daysInStock === null).length,
         },
