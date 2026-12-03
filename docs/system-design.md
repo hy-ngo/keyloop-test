@@ -27,7 +27,7 @@
 | # | Requirement | How this design meets it |
 |---|---|---|
 | 1 | Filterable list of all vehicles in a dealership's inventory (make, model, age) | Server-side filters for make, model, branch and age band, with stable keyset paging. An **All stock** view lists every vehicle in the caller's scope. |
-| 2 | Automatically identify and prominently display aging stock (more than 90 days) | Age is computed from the stock-entry date on every read. Aging vehicles get a badge, a highlighted row and their own default view, and the summary shows aging counts. |
+| 2 | Automatically identify and prominently display aging stock (more than 90 days) | Age is computed from the stock-entry date on every read. Aging vehicles get a tiered badge (Aging, Overaged, Critical), a highlighted row and their own default view, and the summary shows aging counts by tier. |
 | 3 | Log and persist a status or proposed action for each aging vehicle | A manager records a proposed action with an optional note. It is stored with who changed it and when, plus an append-only history. |
 
 ### Assumptions
@@ -37,6 +37,7 @@ The brief leaves these points open. Each is a deliberate choice, recorded so rev
 | Topic | Assumption |
 |---|---|
 | Aging threshold | "More than 90 days" means **91 or more completed calendar days**. Day 90 is not aging. |
+| Urgency tiers | Aging stock is tiered so the oldest vehicles stand out: **Aging** 91 to 120 days, **Overaged** 121 to 180, **Critical** 181 or more. Each tier has a text label, not colour alone. Thresholds are constants to tune with pilot dealers. |
 | How days are counted | Calendar dates in the dealer group's time zone (Europe/London in the demo): `business date − stock-entry date`. Age changes at local midnight, not 24 hours after arrival. |
 | What resets the clock | A branch transfer inside the group keeps the original stock-entry date. A genuine sale and later reacquisition starts a new **stock episode** with a new date and empty history. |
 | Bad dates | Missing, malformed or future entry dates show as **Age unknown** and are excluded from aging counts, so bad data never hides a vehicle or inflates the count. |
@@ -216,7 +217,7 @@ Team shape, ownership, timeline, risks and ways of working are in [`delivery-pla
 | Maintainability | The UI depends only on the typed `InventoryApi` contract. Business rules live in pure functions. Outcomes are typed, not thrown. | Generate or check the HTTP adapter against `openapi.yaml`. Run `tests/contract.test.ts` against both adapters. |
 | Observability | Every API call logs operation, request ID, duration and outcome; client errors are logged; notes are excluded (asserted by tests). | Export to Keyloop telemetry; dashboards for latency, failures, conflicts and freshness; prove a failed save can be traced and a stopped feed alerts. |
 
-**Test evidence** · 37 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 13 Playwright scenarios covering the manager workflow, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
+**Test evidence** · 40 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 14 Playwright scenarios covering the manager workflow, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
 
 ## 9. How GenAI assisted the design phase
 
@@ -238,7 +239,7 @@ The dashboard itself uses a deterministic aging rule and records decisions made 
 |---|---|
 | Stock episode | One continuous period a vehicle is held in a dealer group's stock. Transfers keep it; a sale and reacquisition start a new one. |
 | Business date | Today's date in the dealer group's time zone. |
-| Aging | More than 90 completed days in the current stock episode. |
+| Aging | More than 90 completed days in the current stock episode. Tiered as Aging (91 to 120), Overaged (121 to 180) and Critical (181 or more). |
 | Plan / proposed action | A manager's recorded decision for an aging vehicle, such as Price Reduction Planned. |
 | Needs a plan | Aging vehicles that are not reserved and have no active plan. |
 | Freshness | When the inventory source was last verified. Stale after 120 seconds without verification. |

@@ -21,7 +21,7 @@ paths:
         - { name: make, in: query, schema: { type: string } }
         - { name: model, in: query, schema: { type: string } }
         - { name: branch, in: query, schema: { type: string } }
-        - { name: age, in: query, schema: { type: string, enum: [any, '0-30', '31-60', '61-90', '91-120', '121+', unknown] } }
+        - { name: age, in: query, schema: { type: string, enum: [any, '0-30', '31-60', '61-90', '91-120', '121-180', '181+', unknown] } }
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - name: cursor
           in: query
@@ -181,10 +181,18 @@ components:
         totalCount: { type: integer }
         summary:
           type: object
-          required: [inStock, aging, agingWithoutPlan, ageUnknown]
+          required: [inStock, aging, agingBySeverity, agingWithoutPlan, ageUnknown]
           properties:
             inStock: { type: integer }
             aging: { type: integer }
+            agingBySeverity:
+              type: object
+              required: [aging, overaged, critical]
+              description: Aging vehicles by tier (91 to 120, 121 to 180, 181 or more days)
+              properties:
+                aging: { type: integer }
+                overaged: { type: integer }
+                critical: { type: integer }
             agingWithoutPlan: { type: integer }
             ageUnknown: { type: integer }
         businessDate: { type: string, format: date }

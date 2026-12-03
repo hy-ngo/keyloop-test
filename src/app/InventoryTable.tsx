@@ -1,6 +1,7 @@
 import type { InventoryRow } from '../api/contract';
 import { ACTION_LABELS } from '../domain/actions';
 import { canRecordPlan, needsPlan } from '../domain/plans';
+import { agingSeverity, SEVERITY_LABELS } from '../domain/aging';
 import { formatDate, formatDateTime, formatMoney } from './format';
 
 interface Props {
@@ -34,8 +35,9 @@ export function InventoryTable({ rows, timeZone, onPlan }: Props) {
         <tbody>
           {rows.map((row) => {
             const plan = row.action?.state === 'active' ? row.action : null;
+            const severity = agingSeverity(row.daysInStock);
             return (
-              <tr key={row.episodeId} className={row.isAging ? 'aging' : undefined} data-testid={`row-${row.episodeId}`}>
+              <tr key={row.episodeId} className={severity ? `aging tier-${severity}` : undefined} data-testid={`row-${row.episodeId}`}>
                 <td>
                   <div className="vehicle">
                     {row.year} {row.make} {row.model}
@@ -51,7 +53,7 @@ export function InventoryTable({ rows, timeZone, onPlan }: Props) {
                   ) : (
                     <>
                       <span className="days">{row.daysInStock}</span>
-                      {row.isAging && <span className="badge aging-badge">Aging</span>}
+                      {severity && <span className={`badge severity-${severity}`}>{SEVERITY_LABELS[severity]}</span>}
                       {row.stockEntryDate && <div className="muted small">since {formatDate(row.stockEntryDate)}</div>}
                     </>
                   )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, businessDateFor, daysInStock, isAging, matchesAgeBand, toDayNumber } from '../src/domain/aging';
+import { addDays, agingSeverity, businessDateFor, daysInStock, isAging, matchesAgeBand, toDayNumber } from '../src/domain/aging';
 
 describe('daysInStock', () => {
   it('counts completed calendar days between entry date and business date', () => {
@@ -57,12 +57,32 @@ describe('businessDateFor', () => {
   });
 });
 
+describe('agingSeverity', () => {
+  it('is null below the aging threshold and for unknown age', () => {
+    expect(agingSeverity(90)).toBeNull();
+    expect(agingSeverity(null)).toBeNull();
+  });
+
+  it('tiers aging stock at 91, 121 and 181 days', () => {
+    expect(agingSeverity(91)).toBe('aging');
+    expect(agingSeverity(120)).toBe('aging');
+    expect(agingSeverity(121)).toBe('overaged');
+    expect(agingSeverity(180)).toBe('overaged');
+    expect(agingSeverity(181)).toBe('critical');
+    expect(agingSeverity(400)).toBe('critical');
+  });
+});
+
 describe('matchesAgeBand', () => {
   it('places boundary days in the right band', () => {
     expect(matchesAgeBand(90, '61-90')).toBe(true);
     expect(matchesAgeBand(91, '61-90')).toBe(false);
     expect(matchesAgeBand(91, '91-120')).toBe(true);
-    expect(matchesAgeBand(121, '121+')).toBe(true);
+    expect(matchesAgeBand(120, '121-180')).toBe(false);
+    expect(matchesAgeBand(121, '121-180')).toBe(true);
+    expect(matchesAgeBand(180, '121-180')).toBe(true);
+    expect(matchesAgeBand(181, '181+')).toBe(true);
+    expect(matchesAgeBand(180, '181+')).toBe(false);
   });
 
   it('only the unknown band matches an unknown age', () => {

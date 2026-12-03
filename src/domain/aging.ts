@@ -74,15 +74,41 @@ export function isAging(days: number | null): boolean {
   return days !== null && days > AGING_THRESHOLD_DAYS;
 }
 
-export type AgeBand = 'any' | '0-30' | '31-60' | '61-90' | '91-120' | '121+' | 'unknown';
+/**
+ * Urgency tiers within aging stock, so the oldest vehicles stand out.
+ *   aging     91 to 120 days
+ *   overaged  121 to 180 days
+ *   critical  181 days or more
+ */
+export type AgingSeverity = 'aging' | 'overaged' | 'critical';
+
+export const OVERAGED_FROM_DAYS = 121;
+export const CRITICAL_FROM_DAYS = 181;
+
+export const SEVERITY_LABELS: Readonly<Record<AgingSeverity, string>> = {
+  aging: 'Aging',
+  overaged: 'Overaged',
+  critical: 'Critical',
+};
+
+/** Severity for an aging vehicle, or null when it is not aging (including unknown age). */
+export function agingSeverity(days: number | null): AgingSeverity | null {
+  if (!isAging(days) || days === null) return null;
+  if (days >= CRITICAL_FROM_DAYS) return 'critical';
+  if (days >= OVERAGED_FROM_DAYS) return 'overaged';
+  return 'aging';
+}
+
+export type AgeBand = 'any' | '0-30' | '31-60' | '61-90' | '91-120' | '121-180' | '181+' | 'unknown';
 
 export const AGE_BANDS: ReadonlyArray<{ value: AgeBand; label: string }> = [
   { value: 'any', label: 'Any age' },
   { value: '0-30', label: '0 to 30 days' },
   { value: '31-60', label: '31 to 60 days' },
   { value: '61-90', label: '61 to 90 days' },
-  { value: '91-120', label: '91 to 120 days' },
-  { value: '121+', label: '121 days or more' },
+  { value: '91-120', label: '91 to 120 days (aging)' },
+  { value: '121-180', label: '121 to 180 days (overaged)' },
+  { value: '181+', label: '181 days or more (critical)' },
   { value: 'unknown', label: 'Age unknown' },
 ];
 
@@ -99,7 +125,9 @@ export function matchesAgeBand(days: number | null, band: AgeBand): boolean {
       return days >= 61 && days <= 90;
     case '91-120':
       return days >= 91 && days <= 120;
-    case '121+':
-      return days >= 121;
+    case '121-180':
+      return days >= 121 && days <= 180;
+    case '181+':
+      return days >= 181;
   }
 }

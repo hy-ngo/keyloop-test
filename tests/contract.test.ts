@@ -97,9 +97,9 @@ describe('listing and filtering', () => {
     // Ford Puma exists at 3, 6 and 91 days; only the 91-day one is in this band.
     const rows = await listAll(api, { view: 'all', make: 'Ford', model: 'Puma', ageBand: '91-120', pageSize: 10 });
     expect(rows.map((r) => r.episodeId)).toEqual([DAY_91]);
-    const branchRows = await listAll(api, { view: 'all', branchId: 'br-lds', ageBand: '121+', pageSize: 10 });
-    expect(branchRows.length).toBeGreaterThan(0);
-    expect(branchRows.every((r) => r.branchId === 'br-lds' && (r.daysInStock ?? 0) >= 121)).toBe(true);
+    const branchRows = await listAll(api, { view: 'all', branchId: 'br-lds', ageBand: '181+', pageSize: 10 });
+    expect(branchRows.map((r) => r.daysInStock)).toEqual([245, 188]);
+    expect(branchRows.every((r) => r.branchId === 'br-lds')).toBe(true);
   });
 
   it('shows missing, malformed and future entry dates as age unknown and excludes them from aging', async () => {
@@ -140,6 +140,16 @@ describe('listing and filtering', () => {
     const moved = rows.find((r) => r.episodeId === DAY_91);
     expect(moved?.daysInStock).toBe(91);
     expect(moved?.action?.code).toBe('PRICE_REDUCTION_PLANNED');
+  });
+});
+
+describe('aging severity summary', () => {
+  it('breaks aging stock down by tier, adding up to the aging total', async () => {
+    const { api } = setup();
+    const { summary } = await api.listInventory({ view: 'all', pageSize: 1 });
+    expect(summary.agingBySeverity).toEqual({ aging: 8, overaged: 4, critical: 3 });
+    const { aging, overaged, critical } = summary.agingBySeverity;
+    expect(aging + overaged + critical).toBe(summary.aging);
   });
 });
 
