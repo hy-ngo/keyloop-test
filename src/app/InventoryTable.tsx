@@ -1,0 +1,88 @@
+import type { InventoryRow } from '../api/contract';
+import { ACTION_LABELS } from '../domain/actions';
+import { formatDate, formatDateTime, formatMoney } from './format';
+
+interface Props {
+  rows: InventoryRow[];
+  timeZone: string;
+  onPlan: (row: InventoryRow) => void;
+}
+
+const STATUS_LABEL = { IN_STOCK: 'In stock', RESERVED: 'Reserved' } as const;
+
+export function InventoryTable({ rows, timeZone, onPlan }: Props) {
+  if (rows.length === 0) {
+    return <p className="empty">No vehicles match these filters.</p>;
+  }
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Vehicle</th>
+            <th scope="col">Branch</th>
+            <th scope="col">Days in stock</th>
+            <th scope="col">Price</th>
+            <th scope="col">Status</th>
+            <th scope="col">Proposed action</th>
+            <th scope="col">
+              <span className="visually-hidden">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const plan = row.action?.state === 'active' ? row.action : null;
+            return (
+              <tr key={row.episodeId} className={row.isAging ? 'aging' : undefined} data-testid={`row-${row.episodeId}`}>
+                <td>
+                  <div className="vehicle">
+                    {row.year} {row.make} {row.model}
+                  </div>
+                  <div className="muted small">{row.stockNumber}</div>
+                </td>
+                <td>{row.branchName}</td>
+                <td>
+                  {row.daysInStock === null ? (
+                    <span className="badge unknown" title="The stock-entry date is missing or invalid">
+                      Age unknown
+                    </span>
+                  ) : (
+                    <>
+                      <span className="days">{row.daysInStock}</span>
+                      {row.isAging && <span className="badge aging-badge">Aging</span>}
+                      {row.stockEntryDate && <div className="muted small">since {formatDate(row.stockEntryDate)}</div>}
+                    </>
+                  )}
+                </td>
+                <td>{formatMoney(row.price)}</td>
+                <td>{STATUS_LABEL[row.status]}</td>
+                <td>
+                  {plan?.code ? (
+                    <>
+                      <span className="plan">{ACTION_LABELS[plan.code]}</span>
+                      <div className="muted small">
+                        {plan.updatedBy}, {formatDateTime(plan.updatedAt, timeZone)}
+                      </div>
+                    </>
+                  ) : row.isAging ? (
+                    <span className="needs-plan">Needs a plan</span>
+                  ) : (
+                    <span className="muted">Not required</span>
+                  )}
+                </td>
+                <td className="actions-cell">
+                  {row.isAging && (
+                    <button className="secondary" onClick={() => onPlan(row)} aria-label={`${plan ? 'Edit' : 'Add'} plan for ${row.stockNumber}`}>
+                      {plan ? 'Edit plan' : 'Add plan'}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
