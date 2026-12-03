@@ -15,10 +15,9 @@
 4. Data flows
 5. Technologies and trade-offs
 6. Observability and operations
-7. Delivery plan and release gates
-8. Prototype and production readiness
-9. How GenAI assisted the design phase
-10. Glossary and references
+7. Prototype and production readiness
+8. How GenAI assisted the design phase
+9. References
 
 ## 1. Requirements and assumptions
 
@@ -47,8 +46,8 @@ The brief leaves these points open. Each is a deliberate choice, recorded so rev
 | Action codes | Price Reduction Planned, Marketing Push, Transfer to Another Branch, Send to Auction, Return to Supplier, Under Review. To be validated with pilot managers. |
 | Side effects | Saving a plan records a decision only. It never changes a price or a listing; those stay in Vehicle Hub's existing pricing workflow. |
 | "Real-time" | The list refreshes every 30 seconds while the tab is visible and when the tab regains focus, and shows when inventory was last verified. Push (SSE or WebSocket) is not needed for a decision workflow that changes a few times a day, and polling reuses the existing read path. |
-| Scale for targets | Up to 50 branches and 5,000 vehicles in stock per dealer group, 200 concurrent managers at peak, 50-row pages. |
-| Keyloop internals | Vehicle Hub's internal stack and inventory contract are not public. Anything stated about them is an assumption and is listed as a discovery gate in section 7. |
+| Scale | Up to 50 branches and 5,000 vehicles in stock per dealer group, which sizes queries and 50-row pages. Peak load across all tenants is agreed with the platform team before the targets in section 6 are tested. |
+| Keyloop internals | Vehicle Hub's internal stack and inventory contract are not public. Anything stated about them is an assumption to confirm with the Vehicle Hub and inventory owners; section 7 lists what production needs. |
 
 ## 2. Architecture and component roles
 
@@ -243,42 +242,14 @@ Polling and a relational store are starting points. They are revisited if measur
 | Objective | Measurement |
 |---|---|
 | 99.9% monthly availability | Successful handling of valid list and save requests. Validation errors and edit conflicts are tracked separately and do not count as failures. |
-| p95 list under 500 ms, save under 750 ms | API time for a 50-row page and representative saves at 200 concurrent managers. |
+| p95 list under 500 ms, save under 750 ms | API time for a 50-row page and representative saves at the agreed peak load. |
 | 95% of stock changes visible within 60 seconds | From an upstream change to its appearance in an active browser. The stale banner appears after 120 seconds without verified source progress. |
 
 Page the dashboard on-call for sustained error-budget burn or repeated save failures. On loss of source verification, alert the dashboard team and route to the inventory owner if upstream progress has stopped. Before enabling writes in the pilot, inject a failed save and a stopped feed in a test environment to prove correlation, alerting and the degraded UI.
 
 **Security.** Tenant and branch scope come from trusted entitlements on every request, never from the browser. Permission tests cover cross-tenant IDs, branch transfers and users with several branches. Every write is validated server-side, including rules the UI also applies (eligibility, reserved vehicles, note length). In the browser, notes are rendered as text, the page ships a Content Security Policy, and stored data is treated as untrusted; the prototype tests each of these from the end user's side. Production hosting adds CSP and frame protection as response headers and keeps the dependency audit in CI.
 
-## 7. Delivery plan and release gates
-
-Team shape, ownership, timeline, risks and ways of working are in [`delivery-plan.md`](delivery-plan.md). The stages and release gates are:
-
-| Stage | Work and exit condition |
-|---|---|
-| Discovery | Vehicle Hub, inventory and identity owners confirm the runtime, the authoritative stock-entry date, an episode ID that survives branch transfers, branch-scoped queries and a measurable freshness signal. Agree action codes with pilot managers. |
-| Read-only slice | Ship the aging view behind a flag with real data. Reconcile day 90 versus day 91, time zones, transfers, re-entry, unknown dates and counts against the dealers' own aging review. |
-| Action workflow | Add transactional writes, audit and conflict handling. Test concurrent managers, duplicate retries, permission changes, stale stock and sales during editing. Verify the latency and freshness objectives under load. |
-| Pilot and rollout | Enable selected branches. Watch freshness, errors and adoption. Expand by tenant once gates pass. Roll back by disabling the flag; committed plans are kept. |
-
-### What I'd validate with dealers next
-
-These came out of reviewing the prototype from a dealer manager's point of view. They are deliberately outside this release because each extends the data model beyond the brief. Each is a hypothesis to test with pilot managers before building.
-
-| Idea | Hypothesis | How we would know |
-|---|---|---|
-| Due date on a plan, with overdue plans listed | Plans without a deadline are not followed up | Share of plans actioned by their due date; aging vehicles whose plan went stale |
-| Target price for a price reduction | Managers want to record the intended price, not just the intent | How often notes already contain a price; time from plan to price change |
-| Cost of holding stock and capital tied up | Managers prioritise by money at risk, not by days | Order in which managers act on vehicles when the figure is shown |
-| Demand signals (views, leads, test drives) | They tell a price problem from an exposure problem | Change in the mix of actions chosen once signals are visible |
-| Price against market | Over-priced vehicles age fastest | Correlation between market position and days to sell |
-| Bulk actions | Managers batch decisions such as auction lots | Frequency of the same action on several vehicles in one session |
-
-The first two were built and tested on a branch ([pull request #5](https://github.com/hy-ngo/keyloop-test/pull/5)) and then held back to keep this release to the brief; the code is ready if pilots confirm the need.
-
-**Success measures** · Weekly active managers, share of aging vehicles with a recorded plan, time from becoming aging to first plan. Compare stock turn against a pre-pilot baseline over a longer period, allowing for seasonality and stock mix.
-
-## 8. Prototype and production readiness
+## 7. Prototype and production readiness
 
 | Quality | What the prototype does | What production needs before rollout |
 |---|---|---|
@@ -290,7 +261,7 @@ The first two were built and tested on a branch ([pull request #5](https://githu
 
 **Test evidence** · 42 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging, untrusted stored data) and 18 Playwright scenarios covering the manager workflow, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, feed outage, and end-user security checks (injected markup, Content Security Policy, tampered storage and crafted links). All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
 
-## 9. How GenAI assisted the design phase
+## 8. How GenAI assisted the design phase
 
 I used AI as a research assistant and drafter, and a second AI as an independent reviewer. I kept the decisions.
 
@@ -298,24 +269,13 @@ I used AI as a research assistant and drafter, and a second AI as an independent
 
 **Edge cases.** AI helped work through day 90 versus day 91, branch transfers, return to stock and a sale during editing. Those cases drove two decisions: plans attach to a stock episode rather than a VIN, and every save carries a version so nothing is overwritten silently.
 
-**Challenge and review.** I sent the first draft back where it did not meet the brief or Keyloop's stack, for example moving the prototype to TypeScript. A separate AI that had not written the design then reviewed it against the brief; its findings led to the assumptions in section 1, the load figures behind the targets in section 6 and the prototype diagram in section 2.
+**Challenge and review.** I sent the first draft back where it did not meet the brief or Keyloop's stack, for example moving the prototype to TypeScript. A separate AI that had not written the design then reviewed it against the brief; its findings led to the assumptions in section 1, the scale assumption behind the targets in section 6 and the prototype diagram in section 2.
 
-**Trust.** Statements about Keyloop's internal systems are treated as assumptions unless public material supports them; they are the discovery gates in section 7. Behaviour is proven by tests in CI, not by an AI's description of its own work.
+**Trust.** Statements about Keyloop's internal systems are treated as assumptions unless public material supports them; they are recorded as assumptions in section 1. Behaviour is proven by tests in CI, not by an AI's description of its own work.
 
 The dashboard itself uses a deterministic aging rule and records decisions made by managers.
 
-## 10. Glossary and references
-
-| Term | Meaning |
-|---|---|
-| Stock episode | One continuous period a vehicle is held in a dealer group's stock. Transfers keep it; a sale and reacquisition start a new one. |
-| Business date | Today's date in the dealer group's time zone. |
-| Aging | More than 90 completed days in the current stock episode. Tiered as Aging (91 to 120), Overaged (121 to 180) and Critical (181 or more). |
-| Plan / proposed action | A manager's recorded decision for an aging vehicle, such as Price Reduction Planned. |
-| Needs a plan | Aging vehicles that are not reserved and have no active plan. |
-| Freshness | When the inventory source was last verified. Stale after 120 seconds without verification. |
-
-**Public references**
+## 9. References
 
 - [Keyloop Vehicle Hub](https://keyloop.com/vehicle-hub): stock management, filtering and reporting.
 - [Keyloop Supply](https://keyloop.com/supply): product context within Fusion.
