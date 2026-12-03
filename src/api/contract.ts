@@ -110,7 +110,7 @@ export type SaveOutcome =
   | { kind: 'saved'; action: ActionRecord }
   | { kind: 'conflict'; current: ActionRecord | null }
   | { kind: 'stale-inventory'; verifiedAt: string }
-  | { kind: 'not-eligible'; reason: 'not-found' | 'not-in-stock' | 'not-aging' }
+  | { kind: 'not-eligible'; reason: 'not-found' | 'not-in-stock' | 'not-aging' | 'reserved' }
   | { kind: 'invalid'; message: string };
 
 export interface InventoryApi {

@@ -42,6 +42,7 @@ The brief leaves these points open. Each is a deliberate choice, recorded so rev
 | Bad dates | Missing, malformed or future entry dates show as **Age unknown** and are excluded from aging counts, so bad data never hides a vehicle or inflates the count. |
 | Current stock | Vehicles in stock or reserved. Sold and incoming vehicles are excluded. |
 | Who can act | Managers with access to the vehicle's branch. Plans can be recorded only for aging vehicles; clearing a plan is always allowed. |
+| Reserved vehicles | A reserved vehicle has a customer deal in progress. It still counts as aging but is not flagged as needing a plan and cannot take a new one; the API enforces this. A plan recorded before the reservation can still be cleared. If the deal falls through, the vehicle returns to stock and is flagged again. |
 | Action codes | Price Reduction Planned, Marketing Push, Transfer to Another Branch, Send to Auction, Return to Supplier, Under Review. To be validated with pilot managers. |
 | Side effects | Saving a plan records a decision only. It never changes a price or a listing; those stay in Vehicle Hub's existing pricing workflow. |
 | "Real-time" | The list refreshes every 30 seconds while the tab is visible and when the tab regains focus, and shows when inventory was last verified. Push (SSE or WebSocket) is not needed for a decision workflow that changes a few times a day, and polling reuses the existing read path. |
@@ -215,7 +216,7 @@ Team shape, ownership, timeline, risks and ways of working are in [`delivery-pla
 | Maintainability | The UI depends only on the typed `InventoryApi` contract. Business rules live in pure functions. Outcomes are typed, not thrown. | Generate or check the HTTP adapter against `openapi.yaml`. Run `tests/contract.test.ts` against both adapters. |
 | Observability | Every API call logs operation, request ID, duration and outcome; client errors are logged; notes are excluded (asserted by tests). | Export to Keyloop telemetry; dashboards for latency, failures, conflicts and freshness; prove a failed save can be traced and a stopped feed alerts. |
 
-**Test evidence** · 33 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 11 Playwright scenarios covering the manager workflow, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
+**Test evidence** · 37 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 12 Playwright scenarios covering the manager workflow, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
 
 ## 9. How GenAI assisted the design phase
 
@@ -239,7 +240,7 @@ The dashboard itself uses a deterministic aging rule and records decisions made 
 | Business date | Today's date in the dealer group's time zone. |
 | Aging | More than 90 completed days in the current stock episode. |
 | Plan / proposed action | A manager's recorded decision for an aging vehicle, such as Price Reduction Planned. |
-| Needs a plan | Aging vehicles with no active plan. |
+| Needs a plan | Aging vehicles that are not reserved and have no active plan. |
 | Freshness | When the inventory source was last verified. Stale after 120 seconds without verification. |
 
 **Public references**
