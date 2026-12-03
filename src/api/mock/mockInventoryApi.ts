@@ -14,6 +14,7 @@
  */
 import { isActionCode, normaliseNote } from '../../domain/actions';
 import { businessDateFor, daysInStock, isAging, matchesAgeBand } from '../../domain/aging';
+import { needsPlan } from '../../domain/plans';
 import { newRequestId, type Logger } from '../../observability/logger';
 import {
   ApiError,
@@ -150,7 +151,7 @@ export class MockInventoryApi implements InventoryApi {
         .filter((r) => {
           if (query.view === 'aging') return r.isAging;
           // "Needs a plan" is applied before pagination so pages and counts stay accurate.
-          if (query.view === 'needs-plan') return r.isAging && !hasActivePlan(r.action);
+          if (query.view === 'needs-plan') return needsPlan(r);
           return true;
         })
         .sort(compareRows);
@@ -168,7 +169,7 @@ export class MockInventoryApi implements InventoryApi {
         summary: {
           inStock: rows.length,
           aging: rows.filter((r) => r.isAging).length,
-          agingWithoutPlan: rows.filter((r) => r.isAging && !hasActivePlan(r.action)).length,
+          agingWithoutPlan: rows.filter(needsPlan).length,
           ageUnknown: rows.filter((r) => r.daysInStock === null).length,
         },
         businessDate,
@@ -393,10 +394,6 @@ export class MockInventoryApi implements InventoryApi {
 function toRow(e: StockEpisode, businessDate: string, action: ActionRecord | null): InventoryRow {
   const days = daysInStock(e.stockEntryDate, businessDate);
   return { ...e, daysInStock: days, isAging: isAging(days), action };
-}
-
-export function hasActivePlan(action: ActionRecord | null): boolean {
-  return action !== null && action.state === 'active';
 }
 
 function sortKey(r: InventoryRow): [string, string] {

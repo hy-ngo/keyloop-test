@@ -160,6 +160,26 @@ describe('needs a plan', () => {
   });
 });
 
+describe('reserved vehicles', () => {
+  const RESERVED_AGING = 'ep-021'; // 2021 Toyota Yaris, 110 days, reserved
+
+  it('still count as aging but are not flagged as needing a plan', async () => {
+    const { api } = setup();
+    const aging = await listAll(api, { view: 'aging', pageSize: 50 });
+    expect(aging.find((r) => r.episodeId === RESERVED_AGING)).toMatchObject({ isAging: true, status: 'RESERVED' });
+
+    const needs = await api.listInventory({ view: 'needs-plan', pageSize: 50 });
+    expect(needs.rows.map((r) => r.episodeId)).not.toContain(RESERVED_AGING);
+    expect(needs.totalCount).toBe(needs.summary.aging - 1);
+    expect(needs.summary.agingWithoutPlan).toBe(needs.totalCount);
+  });
+
+  it('can still be given a plan by a manager', async () => {
+    const { api } = setup();
+    expect((await api.saveAction(save({ episodeId: RESERVED_AGING }))).kind).toBe('saved');
+  });
+});
+
 describe('saving a proposed action', () => {
   it('persists the action with actor, time and version, and survives a new adapter instance (reload)', async () => {
     const t = setup();
