@@ -80,7 +80,7 @@ The UI depends only on `InventoryApi` (demo-only controls come through an option
 
 ## AI Collaboration Narrative
 
-**Strategy.** I treated the AI agents the way I treat a delivery team: agree what "done" means, delegate the work, have someone other than the author review it, and accept nothing without evidence. I used one agent to research and draft the design, a second to review it against the brief, and a coding agent to build this repository under constraints I approved: React and strict TypeScript, business rules and the API contract before any UI, and no claim about the prototype's behaviour without a test behind it.
+**Strategy.** I treated the AI agents the way I treat a delivery team: agree what "done" means, delegate the work, have someone other than the author review it, and accept nothing without evidence. I used ChatGPT Sol to research and draft the design, Claude Opus to review it against the brief, and Claude Code as the coding agent to build this repository under constraints I approved: React and strict TypeScript, business rules and the API contract before any UI, and no claim about the prototype's behaviour without a test behind it.
 
 **Verification.**
 - Rule tests were mutation-checked: breaking the aging rule (`>` to `>=`) or removing the version check makes them fail.
