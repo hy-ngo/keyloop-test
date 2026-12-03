@@ -232,8 +232,9 @@ test('a reserved aging vehicle is shown as aging but not flagged as needing a pl
   await filterTo(page, 'Toyota', 'Yaris');
   const reserved = page.getByTestId('row-ep-021');
   await expect(reserved).toContainText('Aging');
-  await expect(reserved).toContainText('Reserved, no plan needed');
+  await expect(reserved).toContainText('Reserved: deal in progress');
   await expect(reserved.getByText('Needs a plan')).toHaveCount(0);
+  await expect(reserved.getByRole('button')).toHaveCount(0);
   await page.getByRole('button', { name: /Needs a plan/ }).click();
   await expect(reserved).toHaveCount(0);
 });

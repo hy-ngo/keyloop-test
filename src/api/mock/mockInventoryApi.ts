@@ -237,8 +237,9 @@ export class MockInventoryApi implements InventoryApi {
     if (request.expectedVersion !== currentVersion) return { kind: 'conflict', current };
 
     const days = daysInStock(episode.stockEntryDate, this.businessDate());
-    // Clearing is always allowed; recording a new plan requires an aging vehicle.
+    // Clearing is always allowed; recording a plan requires an aging vehicle that is not reserved.
     if (request.code !== null && !isAging(days)) return { kind: 'not-eligible', reason: 'not-aging' };
+    if (request.code !== null && episode.status === 'RESERVED') return { kind: 'not-eligible', reason: 'reserved' };
 
     const at = new Date(now).toISOString();
     const action: ActionRecord = {
@@ -288,6 +289,12 @@ export class MockInventoryApi implements InventoryApi {
   markSold(episodeId: string): void {
     const index = this.stock.findIndex((e) => e.episodeId === episodeId);
     if (index >= 0) this.stock.splice(index, 1);
+  }
+
+  /** Simulates a customer reservation or its cancellation. */
+  setStatus(episodeId: string, status: StockEpisode['status']): void {
+    const episode = this.stock.find((e) => e.episodeId === episodeId);
+    if (episode) episode.status = status;
   }
 
   /** Simulates a branch transfer: same episode, same entry date, new branch. */

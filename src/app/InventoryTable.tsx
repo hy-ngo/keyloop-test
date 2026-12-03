@@ -1,6 +1,6 @@
 import type { InventoryRow } from '../api/contract';
 import { ACTION_LABELS } from '../domain/actions';
-import { needsPlan } from '../domain/plans';
+import { canRecordPlan, needsPlan } from '../domain/plans';
 import { formatDate, formatDateTime, formatMoney } from './format';
 
 interface Props {
@@ -69,15 +69,15 @@ export function InventoryTable({ rows, timeZone, onPlan }: Props) {
                   ) : needsPlan(row) ? (
                     <span className="needs-plan">Needs a plan</span>
                   ) : row.isAging ? (
-                    <span className="muted" title="A customer deal is in progress">
-                      Reserved, no plan needed
+                    <span className="muted" title="A plan is not needed while a customer deal is in progress">
+                      Reserved: deal in progress
                     </span>
                   ) : (
                     <span className="muted">Not required</span>
                   )}
                 </td>
                 <td className="actions-cell">
-                  {row.isAging && (
+                  {(plan || canRecordPlan(row)) && (
                     <button className="secondary" onClick={() => onPlan(row)} aria-label={`${plan ? 'Edit' : 'Add'} plan for ${row.stockNumber}`}>
                       {plan ? 'Edit plan' : 'Add plan'}
                     </button>

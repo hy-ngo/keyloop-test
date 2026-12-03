@@ -174,9 +174,26 @@ describe('reserved vehicles', () => {
     expect(needs.summary.agingWithoutPlan).toBe(needs.totalCount);
   });
 
-  it('can still be given a plan by a manager', async () => {
+  it('cannot be given a new plan', async () => {
     const { api } = setup();
-    expect((await api.saveAction(save({ episodeId: RESERVED_AGING }))).kind).toBe('saved');
+    expect(await api.saveAction(save({ episodeId: RESERVED_AGING }))).toEqual({ kind: 'not-eligible', reason: 'reserved' });
+  });
+
+  it('keeps a plan recorded before the reservation, which can still be cleared', async () => {
+    const { api } = setup();
+    await api.saveAction(save({ episodeId: DAY_91 }));
+    api.setStatus(DAY_91, 'RESERVED');
+    const rows = await listAll(api, { view: 'aging', pageSize: 50 });
+    expect(rows.find((r) => r.episodeId === DAY_91)?.action?.code).toBe('PRICE_REDUCTION_PLANNED');
+    expect((await api.saveAction(save({ episodeId: DAY_91, code: 'SEND_TO_AUCTION', expectedVersion: 1 }))).kind).toBe('not-eligible');
+    expect((await api.saveAction(save({ episodeId: DAY_91, code: null, expectedVersion: 1 }))).kind).toBe('saved');
+  });
+
+  it('is flagged again when the reservation is cancelled', async () => {
+    const { api } = setup();
+    api.setStatus(RESERVED_AGING, 'IN_STOCK');
+    const needs = await listAll(api, { view: 'needs-plan', pageSize: 50 });
+    expect(needs.map((r) => r.episodeId)).toContain(RESERVED_AGING);
   });
 });
 
