@@ -10,8 +10,7 @@ An Aging Stock view for dealership managers: a filterable list of every vehicle 
 |---|---|
 | System Design Document | [`docs/system-design.md`](docs/system-design.md), with diagrams in [`docs/diagrams/`](docs/diagrams) |
 | API contract (OpenAPI 3) | [`docs/openapi.yaml`](docs/openapi.yaml) |
-| AI Collaboration Narrative | [below](#ai-collaboration-narrative), with the full log in [`docs/ai-collaboration.md`](docs/ai-collaboration.md) |
-| Delivery plan for a team | [`docs/delivery-plan.md`](docs/delivery-plan.md) |
+| AI Collaboration Narrative | [below](#ai-collaboration-narrative) |
 | Tests | [`tests/`](tests) (unit and contract), [`e2e/`](e2e) (browser) |
 
 ## Quick start
@@ -60,46 +59,24 @@ URL options: `?today=YYYY-MM-DD` sets the demo business date; `?latency=0` remov
 
 ```
 src/
-  domain/          Pure business rules: aging calculation, action codes
+  domain/          Pure business rules: aging and tiers, action codes, plan eligibility
   api/contract.ts  InventoryApi interface shared by the UI and every adapter
   api/mock/        Mock adapter and synthetic fixtures
   app/             React UI: views, filters, table, plan editor, refresh hook
   observability/   Structured logger
 tests/             Aging rules and the adapter behavioural contract
 e2e/               Playwright scenarios for the manager workflow
-docs/              System design, OpenAPI contract, AI collaboration log
+docs/              System design, diagrams, OpenAPI contract
 ```
 
 The UI depends only on `InventoryApi`. Replacing the mock with an HTTP adapter for the real Vehicle Hub API means implementing that interface and changing `src/app/demoApi.ts`; `tests/contract.test.ts` defines the behaviour both adapters must share.
-
-## Key decisions
-
-- **Aging = 91+ completed calendar days** in the dealer group's time zone. Day 90 is not aging. Bad or missing dates are shown as "Age unknown" and never counted as aging.
-- **Plans attach to a stock episode, not a VIN.** A branch transfer keeps the age and the plan; a sale and reacquisition starts fresh.
-- **No silent overwrites.** Every save carries the version it was based on. A stale version returns a conflict and the editor keeps the manager's draft.
-- **Safe retries.** Each save carries an idempotency key. Retrying the same draft after a timeout cannot create a duplicate change.
-- **Freshness is shown, not assumed.** The page shows when inventory was last verified. If verification stops, stock stays visible but saving is paused.
-- **Saving a plan has no side effects.** Price changes stay in Vehicle Hub's pricing workflow.
-
-The reasoning, assumptions and production design are in the [System Design Document](docs/system-design.md).
 
 ## Limitations of the prototype
 
 - Plans are stored per browser (localStorage). Shared persistence, permissions and the transactional guarantees described in the design need the real backend.
 - Cross-tab writes are serialised with the browser's Web Locks API. In a browser without it, two saves in the same millisecond could both pass the version check. Production uses a conditional SQL update.
 - Signed-in user, tenant and branch scope are simulated. In production they come from Keyloop identity.
-- The mock filters an in-memory list. Query performance at real volumes must be proven against the inventory interface (see the release gates in the design).
-
-## Security
-
-A frontend prototype cannot prove authorisation; tenant and branch scope must be enforced by the backend, as the design describes. What the browser can be held to is tested from the end user's side:
-
-- **Injected markup does not run.** A note containing `<img onerror>` and `<script>` is saved, reloaded and shown as plain text, with no script execution or dialog (browser test).
-- **Content Security Policy.** The built page only allows same-origin scripts, styles and requests, and the full workflow runs with no policy violations (browser test). Hosting should also send CSP and `X-Frame-Options` as headers, which a meta tag cannot set.
-- **Untrusted local data.** Corrupt or hand-edited browser storage, including an injected action label, is ignored rather than rendered (unit and browser tests).
-- **Crafted links.** Invalid `?today=` and `?latency=` values fall back to safe defaults (browser test).
-- **No sensitive data in logs.** Notes never appear in operational logs (unit and browser tests).
-- **Dependencies.** `npm audit` runs in CI and fails on high-severity issues.
+- The mock filters an in-memory list. Query performance at real volumes must be proven against the inventory interface (see production readiness in the design).
 
 ## AI Collaboration Narrative
 
@@ -109,9 +86,7 @@ A frontend prototype cannot prove authorisation; tenant and branch scope must be
 - Rule tests were mutation-checked: breaking the aging rule (`>` to `>=`) or removing the version check makes them fail.
 - The UI was reviewed by screenshot before browser tests were written, which found two defects (stale change history after a conflict, stale list after closing the editor).
 - The first browser test run found a labelling defect that hurt accessibility. Fixed, then run three times in a row to rule out flakiness.
-- After the first build, every change went through a pull request that I reviewed and merged. One went back for changes ("No plan needed" sat next to an Add plan button; the rule is now enforced in the API too), and one was closed unmerged as outside the brief, with the idea recorded in the design instead.
-- What a frontend prototype cannot prove (shared persistence, server-side permissions, performance at scale) is listed as a limitation and a release gate, not presented as done.
+- After the first build, every change went through a pull request that I reviewed and merged. One went back for changes ("No plan needed" sat next to an Add plan button; the rule is now enforced in the API too), and one was closed unmerged as outside the brief.
+- What a frontend prototype cannot prove (shared persistence, server-side permissions, performance at scale) is listed as a limitation and a production requirement, not presented as done.
 
 **Quality.** Strict TypeScript, typed business outcomes the UI must handle explicitly, CI on every push, and commit messages that record what was found and how it was verified.
-
-How I would run this with an engineering team is in [`docs/delivery-plan.md`](docs/delivery-plan.md). A short log of each phase is in [`docs/ai-collaboration.md`](docs/ai-collaboration.md).
