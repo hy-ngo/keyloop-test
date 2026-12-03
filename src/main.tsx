@@ -19,6 +19,6 @@ if (!root) throw new Error('Root element #root is missing');
 
 createRoot(root).render(
   <StrictMode>
-    <App api={api} timeZone={timeZone} />
+    <App api={api} demo={api} timeZone={timeZone} />
   </StrictMode>,
 );

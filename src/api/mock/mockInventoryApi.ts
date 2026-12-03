@@ -20,6 +20,7 @@ import {
   ApiError,
   type ActionHistoryEntry,
   type ActionRecord,
+  type DemoControls,
   type FilterOptions,
   type InventoryApi,
   type InventoryRow,
@@ -87,7 +88,7 @@ const MAX_PAGE_SIZE = 100;
 /** Sort key for unknown dates: they go after every known date (oldest first). */
 const UNKNOWN_DATE_SORT = '9999-12-31';
 
-export class MockInventoryApi implements InventoryApi {
+export class MockInventoryApi implements InventoryApi, DemoControls {
   private readonly stock: StockEpisode[];
   private readonly storageKey: string;
   private readonly staleAfterMs: number;
