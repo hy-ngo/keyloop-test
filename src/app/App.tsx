@@ -140,7 +140,7 @@ export function App({ api, timeZone }: Props) {
         <section className="summary" aria-label="Stock summary">
           <SummaryCard label="Vehicles in stock" value={data.summary.inStock} />
           <SummaryCard label="Aging (over 90 days)" value={data.summary.aging} tone="alert" />
-          <SummaryCard label="Aging without a plan" value={data.summary.agingWithoutPlan} tone={data.summary.agingWithoutPlan ? 'alert' : 'ok'} />
+          <SummaryCard label="Needs a plan" value={data.summary.agingWithoutPlan} tone={data.summary.agingWithoutPlan ? 'alert' : 'ok'} />
           <SummaryCard label="Age unknown" value={data.summary.ageUnknown} tone="muted" />
         </section>
       )}

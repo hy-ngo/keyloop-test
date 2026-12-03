@@ -99,7 +99,9 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
             message:
               outcome.reason === 'not-found'
                 ? 'This vehicle is no longer in stock, so a plan cannot be saved.'
-                : 'Plans can only be recorded for aging stock (more than 90 days).',
+                : outcome.reason === 'reserved'
+                  ? 'This vehicle has been reserved by a customer, so a new plan is not needed.'
+                  : 'Plans can only be recorded for aging stock (more than 90 days).',
           });
           return;
         case 'invalid':

@@ -109,11 +109,12 @@ test('manager records, edits and clears a plan; it persists across reload with h
 test('"Needs a plan" drops a vehicle once it has a plan', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: /Needs a plan/ }).click();
-  await expect(page.getByTestId('result-count')).toContainText('of 15');
+  // 15 aging vehicles, one of which is reserved and needs no plan.
+  await expect(page.getByTestId('result-count')).toContainText('of 14');
   await page.getByRole('button', { name: 'Add plan for STK-10430' }).click();
   await page.getByLabel('Proposed action').selectOption('SEND_TO_AUCTION');
   await page.getByRole('button', { name: 'Save plan' }).click();
-  await expect(page.getByTestId('result-count')).toContainText('of 14');
+  await expect(page.getByTestId('result-count')).toContainText('of 13');
   await expect(page.getByTestId('row-ep-030')).toHaveCount(0);
 });
 
@@ -237,4 +238,16 @@ test('the editor is a modal dialog: Escape closes it and focus returns to the op
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
+});
+
+test('a reserved aging vehicle is shown as aging but not flagged as needing a plan', async ({ page }) => {
+  await open(page);
+  await filterTo(page, 'Toyota', 'Yaris');
+  const reserved = page.getByTestId('row-ep-021');
+  await expect(reserved).toContainText('Aging');
+  await expect(reserved).toContainText('Reserved: deal in progress');
+  await expect(reserved.getByText('Needs a plan')).toHaveCount(0);
+  await expect(reserved.getByRole('button')).toHaveCount(0);
+  await page.getByRole('button', { name: /Needs a plan/ }).click();
+  await expect(reserved).toHaveCount(0);
 });

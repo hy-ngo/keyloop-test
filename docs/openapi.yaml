@@ -85,7 +85,7 @@ paths:
                 properties:
                   verifiedAt: { type: string, format: date-time }
         '422':
-          description: Not eligible (not found, not in stock, not aging) or invalid input
+          description: Not eligible (not found, not in stock, not aging, reserved) or invalid input
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problem' }
