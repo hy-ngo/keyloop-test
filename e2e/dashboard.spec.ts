@@ -108,7 +108,7 @@ test('manager records, edits and clears a plan; it persists across reload with h
 
 test('"Needs a plan" drops a vehicle once it has a plan', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: /Needs a plan/ }).click();
+  await page.getByRole('navigation', { name: 'Inventory views' }).getByRole('button', { name: /Needs a plan/ }).click();
   // 15 aging vehicles, one of which is reserved and needs no plan.
   await expect(page.getByTestId('result-count')).toContainText('of 14');
   await page.getByRole('button', { name: 'Add plan for STK-10430' }).click();
@@ -248,7 +248,7 @@ test('a reserved aging vehicle is shown as aging but not flagged as needing a pl
   await expect(reserved).toContainText('Reserved: deal in progress');
   await expect(reserved.getByText('Needs a plan')).toHaveCount(0);
   await expect(reserved.getByRole('button')).toHaveCount(0);
-  await page.getByRole('button', { name: /Needs a plan/ }).click();
+  await page.getByRole('navigation', { name: 'Inventory views' }).getByRole('button', { name: /Needs a plan/ }).click();
   await expect(reserved).toHaveCount(0);
 });
 
@@ -260,4 +260,33 @@ test('aging stock is tiered so the oldest vehicles stand out', async ({ page }) 
   await expect(page.getByTestId('row-ep-025').locator('.badge')).toHaveText('Overaged'); // 134 days
   await filterTo(page, 'Ford', 'Puma');
   await expect(page.getByTestId(`row-${DAY_91}`).locator('.badge')).toHaveText('Aging');
+});
+
+test('summary cards open the list they count', async ({ page }) => {
+  await open(page);
+  const summary = page.getByRole('region', { name: 'Stock summary' });
+  const count = page.getByTestId('result-count');
+
+  await summary.getByRole('button', { name: /Vehicles in stock/ }).click();
+  await expect(page.getByRole('button', { name: /All stock/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(count).toContainText('of 36');
+
+  await summary.getByRole('button', { name: /Needs a plan/ }).click();
+  await expect(page.getByRole('navigation', { name: 'Inventory views' }).getByRole('button', { name: /Needs a plan/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(count).toContainText('of 14');
+
+  await summary.getByRole('button', { name: /Age unknown/ }).click();
+  await expect(page.getByLabel('Age', { exact: true })).toHaveValue('unknown');
+  await expect(count).toContainText('of 3');
+
+  await summary.getByRole('button', { name: '3 critical' }).click();
+  await expect(page.getByLabel('Age', { exact: true })).toHaveValue('181+');
+  await expect(count).toContainText('of 3');
+  await expect(summary.getByRole('button', { name: '3 critical' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Other filters are cleared so the list matches the card's figure.
+  await page.getByLabel('Branch').selectOption({ label: 'Leeds' });
+  await summary.getByRole('button', { name: /Aging \(over 90 days\)/ }).click();
+  await expect(page.getByLabel('Branch')).toHaveValue('');
+  await expect(count).toContainText('of 15');
 });
