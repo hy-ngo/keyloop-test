@@ -1,0 +1,210 @@
+openapi: 3.0.3
+info:
+  title: Vehicle Hub Aging Stock API
+  version: 0.1.0
+  description: >
+    Proposed production contract for the Aging Stock dashboard. The prototype's
+    mock adapter (src/api/mock) implements the same behaviour in the browser.
+    Tenant and branch scope come from the caller's credentials, never from
+    request parameters.
+servers:
+  - url: https://vehicle-hub.example.keyloop.com/api/aging
+security:
+  - bearerAuth: []
+paths:
+  /inventory:
+    get:
+      operationId: listInventory
+      summary: List stock in the caller's scope, oldest first
+      parameters:
+        - { name: view, in: query, required: true, schema: { type: string, enum: [all, aging, needs-plan] } }
+        - { name: make, in: query, schema: { type: string } }
+        - { name: model, in: query, schema: { type: string } }
+        - { name: branch, in: query, schema: { type: string } }
+        - { name: age, in: query, schema: { type: string, enum: [any, '0-30', '31-60', '61-90', '91-120', '121+', unknown] } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - name: cursor
+          in: query
+          description: Opaque. Freezes the business date and is bound to the filters it was issued for.
+          schema: { type: string }
+      responses:
+        '200':
+          description: One page of results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListResult' }
+        '400':
+          description: Invalid filter, or a cursor used with different filters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '503':
+          description: Inventory source unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /inventory/{episodeId}/aging-action:
+    put:
+      operationId: saveAgingAction
+      summary: Record, change or clear the proposed action for an aging vehicle
+      parameters:
+        - { name: episodeId, in: path, required: true, schema: { type: string } }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Same key and payload returns the original result. Same key with a different payload is rejected.
+          schema: { type: string, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveActionRequest' }
+      responses:
+        '200':
+          description: Saved. Returns the committed action.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActionRecord' }
+        '409':
+          description: expectedVersion is out of date. Returns the current action for review.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [current]
+                properties:
+                  current: { $ref: '#/components/schemas/ActionRecordOrNull' }
+        '412':
+          description: Inventory freshness could not be verified; no change was made.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verifiedAt]
+                properties:
+                  verifiedAt: { type: string, format: date-time }
+        '422':
+          description: Not eligible (not found, not in stock, not aging) or invalid input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '403': { description: Caller has no access to this vehicle's branch }
+  /inventory/{episodeId}/aging-action/history:
+    get:
+      operationId: getActionHistory
+      summary: Audit history for one stock episode, newest first
+      parameters:
+        - { name: episodeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: History entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ActionHistoryEntry' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  responses:
+    Unauthorised:
+      description: Missing or invalid credentials
+  schemas:
+    ActionCode:
+      type: string
+      enum: [PRICE_REDUCTION_PLANNED, MARKETING_PUSH, TRANSFER_TO_BRANCH, SEND_TO_AUCTION, RETURN_TO_SUPPLIER, UNDER_REVIEW]
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: number }
+        currency: { type: string, example: GBP }
+    ActionRecord:
+      type: object
+      required: [version, state, code, note, updatedBy, updatedAt]
+      properties:
+        version: { type: integer, minimum: 1 }
+        state: { type: string, enum: [active, cleared] }
+        code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true }
+        note: { type: string, maxLength: 500, nullable: true }
+        updatedBy: { type: string }
+        updatedAt: { type: string, format: date-time }
+    ActionRecordOrNull:
+      allOf: [{ $ref: '#/components/schemas/ActionRecord' }]
+      nullable: true
+    ActionHistoryEntry:
+      type: object
+      required: [version, previous, next, actor, at, requestId]
+      properties:
+        version: { type: integer }
+        previous:
+          nullable: true
+          type: object
+          properties:
+            code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true }
+            note: { type: string, nullable: true }
+        next:
+          type: object
+          properties:
+            code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true }
+            note: { type: string, nullable: true }
+        actor: { type: string }
+        at: { type: string, format: date-time }
+        requestId: { type: string }
+    InventoryRow:
+      type: object
+      required: [episodeId, vehicleId, stockNumber, make, model, year, branchId, branchName, stockEntryDate, status, price, daysInStock, isAging, action]
+      properties:
+        episodeId: { type: string }
+        vehicleId: { type: string }
+        stockNumber: { type: string }
+        make: { type: string }
+        model: { type: string }
+        year: { type: integer }
+        branchId: { type: string }
+        branchName: { type: string }
+        stockEntryDate: { type: string, format: date, nullable: true }
+        status: { type: string, enum: [IN_STOCK, RESERVED] }
+        price: { allOf: [{ $ref: '#/components/schemas/Money' }], nullable: true }
+        daysInStock: { type: integer, nullable: true, description: Null when the entry date is missing or invalid }
+        isAging: { type: boolean }
+        action: { $ref: '#/components/schemas/ActionRecordOrNull' }
+    ListResult:
+      type: object
+      required: [rows, nextCursor, totalCount, summary, businessDate, freshness]
+      properties:
+        rows: { type: array, items: { $ref: '#/components/schemas/InventoryRow' } }
+        nextCursor: { type: string, nullable: true }
+        totalCount: { type: integer }
+        summary:
+          type: object
+          required: [inStock, aging, agingWithoutPlan, ageUnknown]
+          properties:
+            inStock: { type: integer }
+            aging: { type: integer }
+            agingWithoutPlan: { type: integer }
+            ageUnknown: { type: integer }
+        businessDate: { type: string, format: date }
+        freshness:
+          type: object
+          required: [verifiedAt, stale]
+          properties:
+            verifiedAt: { type: string, format: date-time }
+            stale: { type: boolean }
+    SaveActionRequest:
+      type: object
+      required: [code, note, expectedVersion]
+      properties:
+        code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true, description: Null clears the plan }
+        note: { type: string, maxLength: 500, nullable: true }
+        expectedVersion: { type: integer, minimum: 0, description: 0 when no action exists yet }
+    Problem:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        requestId: { type: string }
