@@ -47,13 +47,13 @@ test('filters by make, model, branch and age', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: /All stock/ }).click();
   await page.getByLabel('Branch').selectOption({ label: 'Leeds' });
-  await page.getByLabel('Age').selectOption('121+');
+  await page.getByLabel('Age', { exact: true }).selectOption('121+');
   const rows = page.locator('tbody tr');
   await expect(rows).toHaveCount(3);
   for (const row of await rows.all()) await expect(row).toContainText('Leeds');
 
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await page.getByLabel('Age').selectOption('unknown');
+  await page.getByLabel('Age', { exact: true }).selectOption('unknown');
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText('Age unknown');
 });
@@ -61,11 +61,24 @@ test('filters by make, model, branch and age', async ({ page }) => {
 test('pages through results with a stable order', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: /All stock/ }).click();
-  await expect(page.getByTestId('result-count')).toHaveText(/Showing 1 to 10 of 36/);
-  await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByTestId('result-count')).toHaveText(/Showing 11 to 20 of 36/);
-  await page.getByRole('button', { name: 'Previous' }).click();
-  await expect(page.locator('tbody tr').first().locator('.days')).toHaveText('245');
+  await expect(page.getByTestId('result-count')).toHaveText('Showing 1 to 10 of 36 · Page 1 of 4');
+  await expect(page.getByRole('button', { name: /Previous/ })).toBeDisabled();
+  await page.getByRole('button', { name: /Next/ }).click();
+  await expect(page.getByTestId('result-count')).toHaveText('Showing 11 to 20 of 36 · Page 2 of 4');
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: /Next/ }).click();
+  await expect(page.getByTestId('result-count')).toHaveText('Showing 31 to 36 of 36 · Page 4 of 4');
+  await expect(page.getByRole('button', { name: /Next/ })).toBeDisabled();
+  await page.getByRole('button', { name: /Previous/ }).click();
+  await expect(page.getByTestId('result-count')).toHaveText('Showing 21 to 30 of 36 · Page 3 of 4');
+});
+
+test('rows per page shows all aging vehicles on one page', async ({ page }) => {
+  await open(page);
+  await expect(page.getByTestId('result-count')).toHaveText('Showing 1 to 10 of 15 · Page 1 of 2');
+  await page.getByLabel('Rows per page').selectOption('25');
+  await expect(page.getByTestId('result-count')).toHaveText('Showing 1 to 15 of 15 · Page 1 of 1');
+  await expect(page.locator('tbody tr')).toHaveCount(15);
+  await expect(page.getByRole('button', { name: /Next/ })).toBeDisabled();
 });
 
 test('manager records, edits and clears a plan; it persists across reload with history', async ({ page }) => {

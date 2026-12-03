@@ -30,7 +30,7 @@ npm run typecheck    # strict TypeScript
 npm test             # 37 unit and contract tests (Vitest)
 npm run build        # production build in dist/
 npx playwright install chromium   # first time only
-npm run test:e2e     # 12 browser scenarios (Playwright)
+npm run test:e2e     # 13 browser scenarios (Playwright)
 npm run check        # all of the above
 ```
 

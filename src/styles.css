@@ -370,10 +370,21 @@ tr.aging td:first-child {
 
 .pager {
   display: flex;
-  gap: 12px;
+  gap: 16px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
   margin-top: 12px;
+}
+
+.pager-status {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+button.secondary:disabled {
+  color: var(--muted);
+  background: #f0f2f5;
 }
 
 .demo-controls {
