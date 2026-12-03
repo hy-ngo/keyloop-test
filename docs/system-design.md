@@ -263,15 +263,20 @@ Page the dashboard on-call for sustained error-budget burn or repeated save fail
 
 ## 8. How GenAI assisted the design phase
 
-I used AI as a research assistant and drafter, and a second AI as an independent reviewer. I kept the decisions.
+I used ChatGPT Sol as a research assistant and drafter, Claude Opus as an independent reviewer, and kept the decisions myself.
 
-**Research.** Before designing, I used AI to understand Keyloop's business and what Vehicle Hub does publicly, keeping verified facts apart from assumptions. Keyloop's public material describes stock search and reports that surface slow-moving stock, but does not describe a way to record a manager's decision on each vehicle. I assumed that is the gap, to confirm with the Vehicle Hub team: the feature is an aging view inside Vehicle Hub, and the manager's plan is the one new business record.
+**Fitting the design to Keyloop.** I used ChatGPT Sol to learn the domain before designing: what a DMS does, where Vehicle Hub sits in Fusion's Supply area, and what Keyloop publishes about its stack (AWS hosting, REST partner APIs, React and TypeScript roles). That is why the feature is a module inside Vehicle Hub that reuses its inventory read path, identity and permissions, rather than a standalone service, and why the prototype is React and TypeScript.
 
-**Edge cases.** AI helped work through day 90 versus day 91, branch transfers, return to stock and a sale during editing. Those cases drove two decisions: plans attach to a stock episode rather than a VIN, and every save carries a version so nothing is overwritten silently.
+**Edge cases.** ChatGPT Sol helped work through day 90 versus day 91, local midnight, branch transfers, a vehicle returning to stock and a sale while a manager is editing. Those cases produced the core rules: age is counted in calendar days in the group's time zone, plans attach to a stock episode rather than a VIN, and every save carries a version so nothing is overwritten silently.
 
-**Challenge and review.** I sent the first draft back where it did not meet the brief or Keyloop's stack, for example moving the prototype to TypeScript. A separate AI that had not written the design then reviewed it against the brief; its findings led to the assumptions in section 1, the scale assumption behind the targets in section 6 and the prototype diagram in section 2.
+**Where I overruled it.**
+- It planned the prototype in plain JavaScript to avoid a build step. I required strict TypeScript, because the boundary between UI and backend needs a typed contract.
+- Its first design covered the required sections thinly; I had diagram, components, data flow, technologies and observability rewritten against the brief.
+- Its readiness assessment described what the design intended, not what the prototype proved. A second pass against the acceptance criteria found four real gaps: ages reset on reload, a conflict lost the manager's draft, inventory could never show as stale, and there were no tests. Each became a requirement with a test.
 
-**Trust.** Statements about Keyloop's internal systems are treated as assumptions unless public material supports them; they are recorded as assumptions in section 1. Behaviour is proven by tests in CI, not by an AI's description of its own work.
+**Independent review.** Claude Opus, which had not written the design, reviewed it against the brief. It found open questions left undecided instead of recorded as assumptions, and claims about tests that had not been run. Both were fixed: section 1 lists the assumptions, and every claim about the prototype is now backed by a test in CI.
+
+**Final fact-check.** Before submission Claude Opus checked every claim in the docs against the code and Keyloop's public pages. Ten were overstated. The most important was that the UI was said to depend only on the API contract while it still imported the mock; the code was changed to make the claim true and an architecture test now enforces it.
 
 The dashboard itself uses a deterministic aging rule and records decisions made by managers.
 
