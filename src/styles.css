@@ -275,6 +275,32 @@ textarea {
   resize: vertical;
 }
 
+input[type='date'],
+input[type='number'] {
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 9px;
+  background: var(--surface);
+}
+
+.field-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.field-row .field {
+  flex: 1 1 180px;
+}
+
+.field-error {
+  color: var(--alert);
+  font-size: 0.85rem;
+  margin: -4px 0 12px;
+}
+
 button {
   font: inherit;
   font-weight: 600;
@@ -559,4 +585,14 @@ button.secondary:disabled {
 .card-main:hover:not(:disabled),
 .link-button:hover:not(:disabled) {
   background: none;
+}
+
+.overdue {
+  color: var(--alert);
+  font-weight: 700;
+}
+
+.plan .target {
+  font-weight: 400;
+  color: var(--text);
 }

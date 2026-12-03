@@ -17,7 +17,7 @@ paths:
       operationId: listInventory
       summary: List stock in the caller's scope, oldest first
       parameters:
-        - { name: view, in: query, required: true, schema: { type: string, enum: [all, aging, needs-plan] } }
+        - { name: view, in: query, required: true, schema: { type: string, enum: [all, aging, needs-plan, plan-overdue] } }
         - { name: make, in: query, schema: { type: string } }
         - { name: model, in: query, schema: { type: string } }
         - { name: branch, in: query, schema: { type: string } }
@@ -124,12 +124,14 @@ components:
         currency: { type: string, example: GBP }
     ActionRecord:
       type: object
-      required: [version, state, code, note, updatedBy, updatedAt]
+      required: [version, state, code, note, dueDate, targetPrice, updatedBy, updatedAt]
       properties:
         version: { type: integer, minimum: 1 }
         state: { type: string, enum: [active, cleared] }
         code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true }
         note: { type: string, maxLength: 500, nullable: true }
+        dueDate: { type: string, format: date, nullable: true, description: Group-local date the plan is due; overdue once the business date is after it }
+        targetPrice: { allOf: [{ $ref: '#/components/schemas/Money' }], nullable: true, description: Price Reduction Planned only }
         updatedBy: { type: string }
         updatedAt: { type: string, format: date-time }
     ActionRecordOrNull:
@@ -141,19 +143,20 @@ components:
       properties:
         version: { type: integer }
         previous:
+          allOf: [{ $ref: '#/components/schemas/PlanSnapshot' }]
           nullable: true
-          type: object
-          properties:
-            code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true }
-            note: { type: string, nullable: true }
-        next:
-          type: object
-          properties:
-            code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true }
-            note: { type: string, nullable: true }
+        next: { $ref: '#/components/schemas/PlanSnapshot' }
         actor: { type: string }
         at: { type: string, format: date-time }
         requestId: { type: string }
+    PlanSnapshot:
+      type: object
+      required: [code, note, dueDate, targetPrice]
+      properties:
+        code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true }
+        note: { type: string, nullable: true }
+        dueDate: { type: string, format: date, nullable: true }
+        targetPrice: { allOf: [{ $ref: '#/components/schemas/Money' }], nullable: true }
     InventoryRow:
       type: object
       required: [episodeId, vehicleId, stockNumber, make, model, year, branchId, branchName, stockEntryDate, status, price, daysInStock, isAging, action]
@@ -181,7 +184,7 @@ components:
         totalCount: { type: integer }
         summary:
           type: object
-          required: [inStock, aging, agingBySeverity, agingWithoutPlan, ageUnknown]
+          required: [inStock, aging, agingBySeverity, agingWithoutPlan, plansOverdue, ageUnknown]
           properties:
             inStock: { type: integer }
             aging: { type: integer }
@@ -194,6 +197,7 @@ components:
                 overaged: { type: integer }
                 critical: { type: integer }
             agingWithoutPlan: { type: integer }
+            plansOverdue: { type: integer, description: Active plans past their due date }
             ageUnknown: { type: integer }
         businessDate: { type: string, format: date }
         freshness:
@@ -204,10 +208,12 @@ components:
             stale: { type: boolean }
     SaveActionRequest:
       type: object
-      required: [code, note, expectedVersion]
+      required: [code, note, dueDate, targetPriceAmount, expectedVersion]
       properties:
         code: { allOf: [{ $ref: '#/components/schemas/ActionCode' }], nullable: true, description: Null clears the plan }
         note: { type: string, maxLength: 500, nullable: true }
+        dueDate: { type: string, format: date, nullable: true, description: Required for a plan, from today to 90 days ahead; null when clearing }
+        targetPriceAmount: { type: number, nullable: true, description: Optional, Price Reduction Planned only; above zero and below the current price }
         expectedVersion: { type: integer, minimum: 0, description: 0 when no action exists yet }
     Problem:
       type: object

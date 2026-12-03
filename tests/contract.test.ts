@@ -49,10 +49,14 @@ async function listAll(api: InventoryApi, query: Parameters<InventoryApi['listIn
   return rows;
 }
 
+/** A valid save request: a plan due a week after the demo business date, or a clear when code is null. */
 function save(over: Partial<SaveActionRequest> & Pick<SaveActionRequest, 'episodeId'>): SaveActionRequest {
+  const clearing = over.code === null;
   return {
     code: 'PRICE_REDUCTION_PLANNED',
     note: null,
+    dueDate: clearing ? null : '2026-12-10',
+    targetPriceAmount: null,
     expectedVersion: 0,
     idempotencyKey: crypto.randomUUID(),
     actor: 'Alex Morgan',
@@ -301,6 +305,65 @@ describe('cross-tab write lock', () => {
     expect(names).toEqual(['vehicle-hub.aging-actions.v1:demo-group', 'vehicle-hub.aging-actions.v1:demo-group']);
     // Both were based on version 0: exactly one wins, the other gets a conflict.
     expect([a.kind, b.kind].sort()).toEqual(['conflict', 'saved']);
+  });
+});
+
+describe('due date and target price', () => {
+  it('stores the due date and target price with the plan and in the history', async () => {
+    const { api } = setup();
+    // Day-91 Ford Puma is priced at £17,995.
+    const outcome = await api.saveAction(save({ episodeId: DAY_91, dueDate: '2026-12-12', targetPriceAmount: 16995 }));
+    expect(outcome).toMatchObject({ kind: 'saved', action: { dueDate: '2026-12-12', targetPrice: { amount: 16995, currency: 'GBP' } } });
+    const [entry] = await api.getActionHistory(DAY_91);
+    expect(entry?.next).toMatchObject({ dueDate: '2026-12-12', targetPrice: { amount: 16995 } });
+  });
+
+  it('requires a due date between today and 90 days ahead', async () => {
+    const { api } = setup();
+    expect((await api.saveAction(save({ episodeId: DAY_91, dueDate: null }))).kind).toBe('invalid');
+    expect((await api.saveAction(save({ episodeId: DAY_91, dueDate: '2026-12-02' }))).kind).toBe('invalid');
+    expect((await api.saveAction(save({ episodeId: DAY_91, dueDate: '2027-03-04' }))).kind).toBe('invalid'); // 91 days
+    expect((await api.saveAction(save({ episodeId: DAY_91, dueDate: '2026-12-03' }))).kind).toBe('saved'); // today is allowed
+  });
+
+  it('only accepts a target price for a price reduction, above zero and below the current price', async () => {
+    const { api } = setup();
+    expect((await api.saveAction(save({ episodeId: DAY_91, code: 'SEND_TO_AUCTION', targetPriceAmount: 15000 }))).kind).toBe('invalid');
+    expect((await api.saveAction(save({ episodeId: DAY_91, targetPriceAmount: 0 }))).kind).toBe('invalid');
+    expect((await api.saveAction(save({ episodeId: DAY_91, targetPriceAmount: 17995 }))).kind).toBe('invalid');
+    expect((await api.saveAction(save({ episodeId: DAY_91, targetPriceAmount: 17994 }))).kind).toBe('saved');
+  });
+
+  it('clearing a plan removes its due date and target price', async () => {
+    const { api } = setup();
+    await api.saveAction(save({ episodeId: DAY_91, targetPriceAmount: 16995 }));
+    const cleared = await api.saveAction(save({ episodeId: DAY_91, code: null, expectedVersion: 1 }));
+    expect(cleared).toMatchObject({ kind: 'saved', action: { state: 'cleared', dueDate: null, targetPrice: null } });
+  });
+
+  it('treats a plan as overdue only after its due date has passed', async () => {
+    const t = setup();
+    await t.api.saveAction(save({ episodeId: DAY_91, dueDate: '2026-12-05' }));
+    t.setNow(new Date('2026-12-05T12:00:00Z'));
+    expect((await t.api.listInventory({ view: 'plan-overdue', pageSize: 50 })).totalCount).toBe(0);
+    t.setNow(new Date('2026-12-06T12:00:00Z'));
+    const overdue = await t.api.listInventory({ view: 'plan-overdue', pageSize: 50 });
+    expect(overdue.rows.map((r) => r.episodeId)).toEqual([DAY_91]);
+    expect(overdue.summary.plansOverdue).toBe(1);
+  });
+
+  it('reads plans saved before due dates existed', async () => {
+    const t = setup();
+    t.store.setItem(
+      'vehicle-hub.aging-actions.v1:demo-group',
+      JSON.stringify({
+        actions: { [DAY_91]: { version: 1, state: 'active', code: 'UNDER_REVIEW', note: null, updatedBy: 'Alex Morgan', updatedAt: '2026-12-01T09:00:00Z' } },
+        history: {},
+        idempotency: {},
+      }),
+    );
+    const rows = await listAll(t.api, { view: 'aging', pageSize: 50 });
+    expect(rows.find((r) => r.episodeId === DAY_91)?.action).toMatchObject({ code: 'UNDER_REVIEW', dueDate: null, targetPrice: null });
   });
 });
 

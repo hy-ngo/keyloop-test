@@ -42,14 +42,25 @@ export interface ActionRecord {
   state: 'active' | 'cleared';
   code: ActionCode | null;
   note: string | null;
+  /** Group-local date (YYYY-MM-DD) by which the plan should be carried out. Null when cleared. */
+  dueDate: string | null;
+  /** Planned new advertised price, only for Price Reduction Planned. */
+  targetPrice: Money | null;
   updatedBy: string;
   updatedAt: string;
 }
 
+export interface PlanSnapshot {
+  code: ActionCode | null;
+  note: string | null;
+  dueDate: string | null;
+  targetPrice: Money | null;
+}
+
 export interface ActionHistoryEntry {
   version: number;
-  previous: { code: ActionCode | null; note: string | null } | null;
-  next: { code: ActionCode | null; note: string | null };
+  previous: PlanSnapshot | null;
+  next: PlanSnapshot;
   actor: string;
   at: string;
   requestId: string;
@@ -61,7 +72,8 @@ export interface InventoryRow extends StockEpisode {
   action: ActionRecord | null;
 }
 
-export type InventoryView = 'all' | 'aging' | 'needs-plan';
+/** 'plan-overdue' lists vehicles whose active plan is past its due date. */
+export type InventoryView = 'all' | 'aging' | 'needs-plan' | 'plan-overdue';
 
 export interface ListQuery {
   view: InventoryView;
@@ -90,6 +102,7 @@ export interface ListResult {
     aging: number;
     agingBySeverity: Record<AgingSeverity, number>;
     agingWithoutPlan: number;
+    plansOverdue: number;
     ageUnknown: number;
   };
   businessDate: string;
@@ -107,6 +120,10 @@ export interface SaveActionRequest {
   /** null clears the current proposal. */
   code: ActionCode | null;
   note: string | null;
+  /** Required when recording a plan; null when clearing. */
+  dueDate: string | null;
+  /** Optional, Price Reduction Planned only; in the vehicle's currency. */
+  targetPriceAmount: number | null;
   expectedVersion: number;
   idempotencyKey: string;
   actor: string;

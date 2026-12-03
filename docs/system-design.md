@@ -44,6 +44,7 @@ The brief leaves these points open. Each is a deliberate choice, recorded so rev
 | Current stock | Vehicles in stock or reserved. Sold and incoming vehicles are excluded. |
 | Who can act | Managers with access to the vehicle's branch. Plans can be recorded only for aging vehicles; clearing a plan is always allowed. |
 | Reserved vehicles | A reserved vehicle has a customer deal in progress. It still counts as aging but is not flagged as needing a plan and cannot take a new one; the API enforces this. A plan recorded before the reservation can still be cleared. If the deal falls through, the vehicle returns to stock and is flagged again. |
+| Plan details | Every plan has a due date (default one week, up to 90 days). A price reduction may carry a target price, which must be below the current price. A plan is overdue once the business date is after its due date, and overdue plans have their own list. |
 | Action codes | Price Reduction Planned, Marketing Push, Transfer to Another Branch, Send to Auction, Return to Supplier, Under Review. To be validated with pilot managers. |
 | Side effects | Saving a plan records a decision only. It never changes a price or a listing; those stay in Vehicle Hub's existing pricing workflow. |
 | "Real-time" | The list refreshes every 30 seconds while the tab is visible and when the tab regains focus, and shows when inventory was last verified. Push (SSE or WebSocket) is not needed for a decision workflow that changes a few times a day, and polling reuses the existing read path. |
@@ -111,7 +112,7 @@ The dashboard module and inventory adapter run inside the existing Vehicle Hub b
 | Record | Fields and rules |
 |---|---|
 | Stock episode | Tenant ID, episode ID, vehicle ID, stock number, branch, stock-entry date, make, model, year, status, price and currency. A VIN identifies a car; it cannot identify a stock episode. |
-| Current action | Key: tenant ID + episode ID. Action code, note (up to 500 characters), state (active or cleared), actor, timestamp, version. No row means version 0. Clearing keeps a row with the cleared state so versions stay monotonic. |
+| Current action | Key: tenant ID + episode ID. Action code, note (up to 500 characters), due date, optional target price, state (active or cleared), actor, timestamp, version. No row means version 0. Clearing keeps a row with the cleared state so versions stay monotonic. |
 | Action history | One append-only entry per accepted change: previous and new state, actor, timestamp, request ID. Access restricted; notes and actor data follow Keyloop's retention policy. |
 
 **List** · `GET /inventory?view=&make=&model=&branch=&age=&cursor=&pageSize=` returns rows with days in stock, aging flag, current action, total count, summary counts, the business date and inventory freshness. Paging uses a keyset on (stock-entry date, episode ID), oldest first, unknown dates last. The cursor freezes the business date and is bound to the filters, so a page turn across midnight or a changed filter cannot skip or repeat rows. Actions for a page are fetched in one batch.
@@ -217,7 +218,7 @@ Team shape, ownership, timeline, risks and ways of working are in [`delivery-pla
 | Maintainability | The UI depends only on the typed `InventoryApi` contract. Business rules live in pure functions. Outcomes are typed, not thrown. | Generate or check the HTTP adapter against `openapi.yaml`. Run `tests/contract.test.ts` against both adapters. |
 | Observability | Every API call logs operation, request ID, duration and outcome; client errors are logged; notes are excluded (asserted by tests). | Export to Keyloop telemetry; dashboards for latency, failures, conflicts and freshness; prove a failed save can be traced and a stopped feed alerts. |
 
-**Test evidence** · 40 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 15 Playwright scenarios covering the manager workflow, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
+**Test evidence** · 46 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 16 Playwright scenarios covering the manager workflow, due dates and target prices, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
 
 ## 9. How GenAI assisted the design phase
 

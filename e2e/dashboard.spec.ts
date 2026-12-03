@@ -290,3 +290,31 @@ test('summary cards open the list they count', async ({ page }) => {
   await expect(page.getByLabel('Branch')).toHaveValue('');
   await expect(count).toContainText('of 15');
 });
+
+test('a plan carries a due date and target price, and shows as overdue once the date passes', async ({ page }) => {
+  await open(page);
+  await filterTo(page, 'Ford', 'Puma');
+  await page.getByRole('button', { name: 'Add plan for STK-10417' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Proposed action').selectOption('PRICE_REDUCTION_PLANNED');
+  await expect(dialog.getByLabel('Due by')).toHaveValue('2026-12-10'); // default: one week
+  await dialog.getByLabel('Target price (optional)').fill('18500');
+  await expect(dialog.getByRole('alert')).toHaveText('The target price must be below the current price.');
+  await expect(dialog.getByRole('button', { name: 'Save plan' })).toBeDisabled();
+  await dialog.getByLabel('Target price (optional)').fill('16995');
+  await expect(dialog.getByTestId('reduction')).toHaveText('−£1,000 (6%) from £17,995');
+  await dialog.getByLabel('Due by').fill('2026-12-05');
+  await dialog.getByRole('button', { name: 'Save plan' }).click();
+
+  const row = page.getByTestId(`row-${DAY_91}`);
+  await expect(row).toContainText('Price Reduction Planned to £16,995');
+  await expect(row).toContainText('Due 5 Dec 2026');
+  await expect(page.getByTestId('overdue-plans')).toHaveText('0 plans overdue');
+
+  // Three days later the plan is overdue.
+  await open(page, 'latency=0&today=2026-12-06');
+  await expect(page.getByTestId('overdue-plans')).toHaveText('1 plan overdue');
+  await page.getByTestId('overdue-plans').getByRole('button').click();
+  await expect(page.getByTestId('result-count')).toContainText('of 1');
+  await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Overdue since 5 Dec 2026');
+});

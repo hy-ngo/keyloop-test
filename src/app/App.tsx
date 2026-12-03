@@ -175,6 +175,15 @@ export function App({ api, timeZone }: Props) {
             tone={data.summary.agingWithoutPlan ? 'alert' : 'ok'}
             active={isShowing('needs-plan', 'any')}
             onSelect={() => showList('needs-plan', 'any')}
+            breakdown={[
+              {
+                label: data.summary.plansOverdue === 1 ? 'plan overdue' : 'plans overdue',
+                value: data.summary.plansOverdue,
+                active: isShowing('plan-overdue', 'any'),
+                onSelect: () => showList('plan-overdue', 'any'),
+              },
+            ]}
+            breakdownTestId="overdue-plans"
           />
           <SummaryCard
             label="Age unknown"
@@ -191,6 +200,7 @@ export function App({ api, timeZone }: Props) {
           [
             ['aging', 'Aging stock', data?.summary.aging],
             ['needs-plan', 'Needs a plan', data?.summary.agingWithoutPlan],
+            ['plan-overdue', 'Overdue plans', data?.summary.plansOverdue],
             ['all', 'All stock', data?.summary.inStock],
           ] as const
         ).map(([value, label, count]) => (
@@ -266,7 +276,7 @@ export function App({ api, timeZone }: Props) {
           )}
         </div>
 
-        {data && <InventoryTable rows={data.rows} timeZone={timeZone} onPlan={setEditing} />}
+        {data && <InventoryTable rows={data.rows} timeZone={timeZone} businessDate={data.businessDate} onPlan={setEditing} />}
 
         <nav className="pager" aria-label="Pagination">
           <div className="inline-field">
@@ -345,12 +355,13 @@ export function App({ api, timeZone }: Props) {
         </button>
       </footer>
 
-      {editing && (
+      {editing && data && (
         <ActionEditor
           api={api}
           row={editing}
           actor={actor}
           timeZone={timeZone}
+          businessDate={data.businessDate}
           inventoryStale={stale}
           onSaved={onSaved}
           onClose={() => {
@@ -378,10 +389,11 @@ interface SummaryCardProps {
   active: boolean;
   onSelect: () => void;
   breakdown?: BreakdownItem[];
+  breakdownTestId?: string;
 }
 
 /** A summary figure that opens the list it counts. */
-function SummaryCard({ label, value, tone, active, onSelect, breakdown }: SummaryCardProps) {
+function SummaryCard({ label, value, tone, active, onSelect, breakdown, breakdownTestId = 'severity-breakdown' }: SummaryCardProps) {
   return (
     <div className={`card ${tone ?? ''} ${active ? 'active' : ''}`}>
       <button className="card-main" onClick={onSelect} aria-pressed={active}>
@@ -389,7 +401,7 @@ function SummaryCard({ label, value, tone, active, onSelect, breakdown }: Summar
         <span className="card-label">{label}</span>
       </button>
       {breakdown && (
-        <div className="card-detail" data-testid="severity-breakdown">
+        <div className="card-detail" data-testid={breakdownTestId}>
           {breakdown.map((item, i) => (
             <span key={item.label}>
               {i > 0 && ' · '}

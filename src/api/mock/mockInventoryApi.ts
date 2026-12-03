@@ -14,7 +14,7 @@
  */
 import { isActionCode, normaliseNote } from '../../domain/actions';
 import { agingSeverity, businessDateFor, daysInStock, isAging, matchesAgeBand } from '../../domain/aging';
-import { needsPlan } from '../../domain/plans';
+import { isPlanOverdue, needsPlan, validatePlanDetails } from '../../domain/plans';
 import { newRequestId, type Logger } from '../../observability/logger';
 import {
   ApiError,
@@ -25,6 +25,7 @@ import {
   type InventoryRow,
   type ListQuery,
   type ListResult,
+  type PlanSnapshot,
   type SaveActionRequest,
   type SaveOutcome,
   type StockEpisode,
@@ -141,7 +142,7 @@ export class MockInventoryApi implements InventoryApi {
 
       this.verifyFeed();
       const actions = this.readDocument().actions;
-      const rows = this.stock.map((e) => toRow(e, businessDate, actions[e.episodeId] ?? null));
+      const rows = this.stock.map((e) => toRow(e, businessDate, normaliseAction(actions[e.episodeId])));
 
       const matching = rows
         .filter((r) => (query.make ? r.make === query.make : true))
@@ -152,6 +153,7 @@ export class MockInventoryApi implements InventoryApi {
           if (query.view === 'aging') return r.isAging;
           // "Needs a plan" is applied before pagination so pages and counts stay accurate.
           if (query.view === 'needs-plan') return needsPlan(r);
+          if (query.view === 'plan-overdue') return isPlanOverdue(r.action, businessDate);
           return true;
         })
         .sort(compareRows);
@@ -175,6 +177,7 @@ export class MockInventoryApi implements InventoryApi {
             critical: rows.filter((r) => agingSeverity(r.daysInStock) === 'critical').length,
           },
           agingWithoutPlan: rows.filter(needsPlan).length,
+          plansOverdue: rows.filter((r) => isPlanOverdue(r.action, businessDate)).length,
           ageUnknown: rows.filter((r) => r.daysInStock === null).length,
         },
         businessDate,
@@ -210,7 +213,14 @@ export class MockInventoryApi implements InventoryApi {
 
     // Idempotency keys are scoped to the caller and the operation.
     const scopedKey = `${request.actor}:saveAction:${request.idempotencyKey}`;
-    const fingerprint = JSON.stringify([request.episodeId, request.code, request.note, request.expectedVersion]);
+    const fingerprint = JSON.stringify([
+      request.episodeId,
+      request.code,
+      request.note,
+      request.dueDate,
+      request.targetPriceAmount,
+      request.expectedVersion,
+    ]);
     const replay = doc.idempotency[scopedKey];
     if (replay) {
       if (replay.fingerprint !== fingerprint) {
@@ -225,8 +235,8 @@ export class MockInventoryApi implements InventoryApi {
     }
     const note = normaliseNote(request.note);
     if (!note.ok) return { kind: 'invalid', message: note.message };
-    if (request.code === null && note.value !== null) {
-      return { kind: 'invalid', message: 'A cleared plan cannot carry a note.' };
+    if (request.code === null && (note.value !== null || request.dueDate !== null || request.targetPriceAmount !== null)) {
+      return { kind: 'invalid', message: 'A cleared plan cannot carry a note, due date or target price.' };
     }
 
     // A new write needs a fresh verification that the episode is current and eligible.
@@ -237,7 +247,7 @@ export class MockInventoryApi implements InventoryApi {
     const episode = this.stock.find((e) => e.episodeId === request.episodeId);
     if (!episode) return { kind: 'not-eligible', reason: 'not-found' };
 
-    const current = doc.actions[request.episodeId] ?? null;
+    const current = normaliseAction(doc.actions[request.episodeId]);
     const currentVersion = current?.version ?? 0;
     if (request.expectedVersion !== currentVersion) return { kind: 'conflict', current };
 
@@ -245,6 +255,16 @@ export class MockInventoryApi implements InventoryApi {
     // Clearing is always allowed; recording a plan requires an aging vehicle that is not reserved.
     if (request.code !== null && !isAging(days)) return { kind: 'not-eligible', reason: 'not-aging' };
     if (request.code !== null && episode.status === 'RESERVED') return { kind: 'not-eligible', reason: 'reserved' };
+    if (request.code !== null) {
+      const details = validatePlanDetails({
+        code: request.code,
+        dueDate: request.dueDate,
+        targetPriceAmount: request.targetPriceAmount,
+        currentPrice: episode.price,
+        businessDate: this.businessDate(),
+      });
+      if (!details.ok) return { kind: 'invalid', message: details.message };
+    }
 
     const at = new Date(now).toISOString();
     const action: ActionRecord = {
@@ -252,13 +272,18 @@ export class MockInventoryApi implements InventoryApi {
       state: request.code === null ? 'cleared' : 'active',
       code: request.code,
       note: note.value,
+      dueDate: request.code === null ? null : request.dueDate,
+      targetPrice:
+        request.code === null || request.targetPriceAmount === null
+          ? null
+          : { amount: Math.round(request.targetPriceAmount), currency: episode.price?.currency ?? 'GBP' },
       updatedBy: request.actor,
       updatedAt: at,
     };
     const entry: ActionHistoryEntry = {
       version: action.version,
-      previous: current ? { code: current.code, note: current.note } : null,
-      next: { code: action.code, note: action.note },
+      previous: current ? snapshot(current) : null,
+      next: snapshot(action),
       actor: request.actor,
       at,
       requestId,
@@ -402,6 +427,16 @@ export class MockInventoryApi implements InventoryApi {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/** Plans saved before due dates and target prices existed are read with those fields empty. */
+function normaliseAction(action: ActionRecord | undefined): ActionRecord | null {
+  if (!action) return null;
+  return { ...action, dueDate: action.dueDate ?? null, targetPrice: action.targetPrice ?? null };
+}
+
+function snapshot(a: ActionRecord): PlanSnapshot {
+  return { code: a.code, note: a.note, dueDate: a.dueDate, targetPrice: a.targetPrice };
+}
 
 function toRow(e: StockEpisode, businessDate: string, action: ActionRecord | null): InventoryRow {
   const days = daysInStock(e.stockEntryDate, businessDate);

@@ -1,14 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ActionHistoryEntry, ActionRecord, InventoryApi, InventoryRow } from '../api/contract';
+import type { ActionHistoryEntry, ActionRecord, InventoryApi, InventoryRow, PlanSnapshot } from '../api/contract';
 import { ACTION_CODES, ACTION_LABELS, NOTE_MAX_LENGTH, type ActionCode } from '../domain/actions';
+import { addDays } from '../domain/aging';
+import { defaultDueDate, MAX_DUE_IN_DAYS, validatePlanDetails } from '../domain/plans';
 import { newRequestId } from '../observability/logger';
-import { formatDateTime } from './format';
+import { formatDate, formatDateTime, formatMoney } from './format';
 
 interface Props {
   api: InventoryApi;
   row: InventoryRow;
   actor: string;
   timeZone: string;
+  /** Group-local business date, used for the due-date default and limits. */
+  businessDate: string;
   inventoryStale: boolean;
   onSaved: (episodeId: string, action: ActionRecord) => void;
   onClose: () => void;
@@ -29,10 +33,12 @@ type Banner =
  *  - On conflict the latest saved plan is shown next to the draft and the
  *    manager decides whether to keep theirs or take the saved one.
  */
-export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSaved, onClose }: Props) {
+export function ActionEditor({ api, row, actor, timeZone, businessDate, inventoryStale, onSaved, onClose }: Props) {
   const active = row.action?.state === 'active' ? row.action : null;
   const [code, setCode] = useState<ActionCode | ''>(active?.code ?? '');
   const [note, setNote] = useState(active?.note ?? '');
+  const [dueDate, setDueDate] = useState(active?.dueDate ?? defaultDueDate(businessDate));
+  const [targetPrice, setTargetPrice] = useState(active?.targetPrice ? String(active.targetPrice.amount) : '');
   const [expectedVersion, setExpectedVersion] = useState(row.action?.version ?? 0);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<Banner>(null);
@@ -78,6 +84,8 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
         episodeId: row.episodeId,
         code: nextCode,
         note: nextCode === null ? null : note,
+        dueDate: nextCode === null ? null : dueDate,
+        targetPriceAmount: nextCode === null ? null : targetAmount,
         expectedVersion,
         idempotencyKey: idempotencyKey.current,
         actor,
@@ -126,13 +134,24 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
     const saved = current?.state === 'active' ? current : null;
     setCode(saved?.code ?? '');
     setNote(saved?.note ?? '');
+    setDueDate(saved?.dueDate ?? defaultDueDate(businessDate));
+    setTargetPrice(saved?.targetPrice ? String(saved.targetPrice.amount) : '');
     setExpectedVersion(current?.version ?? 0);
     renewKey();
     setBanner(null);
   }
 
+  const isPriceReduction = code === 'PRICE_REDUCTION_PLANNED';
+  // A target price only applies to a price reduction; it is ignored for other actions.
+  const targetAmount = isPriceReduction && targetPrice.trim() !== '' ? Number(targetPrice) : null;
+  const details =
+    code === ''
+      ? null
+      : validatePlanDetails({ code, dueDate: dueDate || null, targetPriceAmount: targetAmount, currentPrice: row.price, businessDate });
+  const reduction = targetAmount !== null && row.price && targetAmount > 0 && targetAmount < row.price.amount ? row.price.amount - targetAmount : null;
+
   const inConflict = banner?.kind === 'conflict';
-  const canSave = code !== '' && !saving && !inventoryStale && !inConflict;
+  const canSave = code !== '' && details?.ok === true && !saving && !inventoryStale && !inConflict;
   const vehicle = `${row.year} ${row.make} ${row.model}`;
 
   return (
@@ -155,7 +174,7 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
           <div>
             <h2 id={titleId}>Plan for {vehicle}</h2>
             <p className="muted">
-              {row.stockNumber} · {row.branchName} · {row.daysInStock} days in stock
+              {row.stockNumber} · {row.branchName} · {row.daysInStock} days in stock · {formatMoney(row.price)}
             </p>
           </div>
           <button className="icon-button" aria-label="Close" onClick={onClose} disabled={saving}>
@@ -183,10 +202,7 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
             <p>
               Latest saved:{' '}
               {banner.current?.state === 'active' && banner.current.code ? (
-                <>
-                  <strong>{ACTION_LABELS[banner.current.code]}</strong>
-                  {banner.current.note ? ` (“${banner.current.note}”)` : ''}
-                </>
+                <PlanSummary plan={banner.current} />
               ) : (
                 <strong>No plan</strong>
               )}
@@ -232,6 +248,55 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
               ))}
             </select>
           </div>
+
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="plan-due">Due by</label>
+              <input
+                id="plan-due"
+                type="date"
+                value={dueDate}
+                min={businessDate}
+                max={addDays(businessDate, MAX_DUE_IN_DAYS)}
+                required
+                onChange={(e) => {
+                  setDueDate(e.target.value);
+                  renewKey();
+                }}
+                disabled={saving}
+              />
+            </div>
+            {isPriceReduction && (
+              <div className="field">
+                <label htmlFor="plan-target">Target price (optional)</label>
+                <input
+                  id="plan-target"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  value={targetPrice}
+                  placeholder={row.price ? String(row.price.amount - 500) : ''}
+                  onChange={(e) => {
+                    setTargetPrice(e.target.value);
+                    renewKey();
+                  }}
+                  disabled={saving}
+                />
+                <span className="muted small" data-testid="reduction">
+                  {reduction !== null && row.price
+                    ? `−${formatMoney({ amount: reduction, currency: row.price.currency })} (${Math.round((reduction / row.price.amount) * 100)}%) from ${formatMoney(row.price)}`
+                    : `Current price ${formatMoney(row.price)}`}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {details && !details.ok && (
+            <p className="field-error" role="alert">
+              {details.message}
+            </p>
+          )}
 
           <div className="field">
             <label htmlFor="plan-note">Note (optional)</label>
@@ -285,8 +350,7 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
             <ol>
               {history.map((h) => (
                 <li key={h.version}>
-                  <strong>{h.next.code ? ACTION_LABELS[h.next.code] : 'Plan cleared'}</strong>
-                  {h.next.note ? ` (“${h.next.note}”)` : ''}
+                  {h.next.code ? <PlanSummary plan={h.next} /> : <strong>Plan cleared</strong>}
                   <span className="muted small">
                     {' '}
                     {h.actor}, {formatDateTime(h.at, timeZone)}
@@ -298,5 +362,18 @@ export function ActionEditor({ api, row, actor, timeZone, inventoryStale, onSave
         </section>
       </div>
     </dialog>
+  );
+}
+
+/** One-line description of a plan: action, target price, due date and note. */
+function PlanSummary({ plan }: { plan: PlanSnapshot }) {
+  if (!plan.code) return null;
+  return (
+    <>
+      <strong>{ACTION_LABELS[plan.code]}</strong>
+      {plan.targetPrice && ` to ${formatMoney(plan.targetPrice)}`}
+      {plan.dueDate && `, due ${formatDate(plan.dueDate)}`}
+      {plan.note && ` (“${plan.note}”)`}
+    </>
   );
 }

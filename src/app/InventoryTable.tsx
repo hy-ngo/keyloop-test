@@ -1,18 +1,19 @@
 import type { InventoryRow } from '../api/contract';
 import { ACTION_LABELS } from '../domain/actions';
-import { canRecordPlan, needsPlan } from '../domain/plans';
+import { canRecordPlan, isPlanOverdue, needsPlan } from '../domain/plans';
 import { agingSeverity, SEVERITY_LABELS } from '../domain/aging';
 import { formatDate, formatDateTime, formatMoney } from './format';
 
 interface Props {
   rows: InventoryRow[];
   timeZone: string;
+  businessDate: string;
   onPlan: (row: InventoryRow) => void;
 }
 
 const STATUS_LABEL = { IN_STOCK: 'In stock', RESERVED: 'Reserved' } as const;
 
-export function InventoryTable({ rows, timeZone, onPlan }: Props) {
+export function InventoryTable({ rows, timeZone, businessDate, onPlan }: Props) {
   if (rows.length === 0) {
     return <p className="empty">No vehicles match these filters.</p>;
   }
@@ -63,7 +64,16 @@ export function InventoryTable({ rows, timeZone, onPlan }: Props) {
                 <td>
                   {plan?.code ? (
                     <>
-                      <span className="plan">{ACTION_LABELS[plan.code]}</span>
+                      <span className="plan">
+                        {ACTION_LABELS[plan.code]}
+                        {plan.targetPrice && <span className="target"> to {formatMoney(plan.targetPrice)}</span>}
+                      </span>
+                      {plan.dueDate &&
+                        (isPlanOverdue(plan, businessDate) ? (
+                          <div className="overdue small">Overdue since {formatDate(plan.dueDate)}</div>
+                        ) : (
+                          <div className="small">Due {formatDate(plan.dueDate)}</div>
+                        ))}
                       <div className="muted small">
                         {plan.updatedBy}, {formatDateTime(plan.updatedAt, timeZone)}
                       </div>
