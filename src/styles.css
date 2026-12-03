@@ -128,9 +128,58 @@ h3 {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 14px 16px;
   display: flex;
   flex-direction: column;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.card:hover {
+  border-color: #b9c3cf;
+}
+
+.card.active {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.card-main {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 6px;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.card-main:focus-visible {
+  outline: 3px solid #8ab8ec;
+}
+
+.card > .card-detail {
+  padding: 0 16px 12px;
+}
+
+.card:not(:has(.card-detail)) .card-main {
+  padding-bottom: 14px;
+}
+
+.link-button {
+  all: unset;
+  cursor: pointer;
+  color: var(--muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.link-button:hover,
+.link-button.active {
+  color: var(--primary);
+  text-decoration-style: solid;
+}
+
+.link-button:focus-visible {
+  outline: 2px solid #8ab8ec;
+  border-radius: 3px;
 }
 
 .card-value {
@@ -336,7 +385,6 @@ tr.tier-critical td {
 }
 
 .card-detail {
-  margin-top: 4px;
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -505,4 +553,10 @@ button.secondary:disabled {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Card buttons and inline links keep their own look on hover (the generic button hover is more specific). */
+.card-main:hover:not(:disabled),
+.link-button:hover:not(:disabled) {
+  background: none;
 }

@@ -72,6 +72,15 @@ export function App({ api, timeZone }: Props) {
   }, [toast]);
 
   const resetPaging = () => setCursors([undefined]);
+
+  /** Opens the list a summary figure counts. Counts cover the whole stock, so other filters are cleared. */
+  const showList = (nextView: InventoryView, ageBand: AgeBand) => {
+    setView(nextView);
+    setFilters({ ...NO_FILTERS, ageBand });
+    resetPaging();
+  };
+  const isShowing = (v: InventoryView, ageBand: AgeBand) =>
+    view === v && filters.ageBand === ageBand && !filters.make && !filters.model && !filters.branchId;
   const updateFilters = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     resetPaging();
@@ -138,15 +147,42 @@ export function App({ api, timeZone }: Props) {
 
       {data && (
         <section className="summary" aria-label="Stock summary">
-          <SummaryCard label="Vehicles in stock" value={data.summary.inStock} />
+          <SummaryCard
+            label="Vehicles in stock"
+            value={data.summary.inStock}
+            active={isShowing('all', 'any')}
+            onSelect={() => showList('all', 'any')}
+          />
           <SummaryCard
             label="Aging (over 90 days)"
             value={data.summary.aging}
             tone="alert"
-            detail={`${data.summary.agingBySeverity.critical} critical · ${data.summary.agingBySeverity.overaged} overaged · ${data.summary.agingBySeverity.aging} aging`}
+            active={isShowing('aging', 'any')}
+            onSelect={() => showList('aging', 'any')}
+            breakdown={[
+              { label: 'critical', value: data.summary.agingBySeverity.critical, band: '181+' },
+              { label: 'overaged', value: data.summary.agingBySeverity.overaged, band: '121-180' },
+              { label: 'aging', value: data.summary.agingBySeverity.aging, band: '91-120' },
+            ].map((item) => ({
+              ...item,
+              active: isShowing('aging', item.band as AgeBand),
+              onSelect: () => showList('aging', item.band as AgeBand),
+            }))}
           />
-          <SummaryCard label="Needs a plan" value={data.summary.agingWithoutPlan} tone={data.summary.agingWithoutPlan ? 'alert' : 'ok'} />
-          <SummaryCard label="Age unknown" value={data.summary.ageUnknown} tone="muted" />
+          <SummaryCard
+            label="Needs a plan"
+            value={data.summary.agingWithoutPlan}
+            tone={data.summary.agingWithoutPlan ? 'alert' : 'ok'}
+            active={isShowing('needs-plan', 'any')}
+            onSelect={() => showList('needs-plan', 'any')}
+          />
+          <SummaryCard
+            label="Age unknown"
+            value={data.summary.ageUnknown}
+            tone="muted"
+            active={isShowing('all', 'unknown')}
+            onSelect={() => showList('all', 'unknown')}
+          />
         </section>
       )}
 
@@ -328,15 +364,41 @@ export function App({ api, timeZone }: Props) {
   );
 }
 
-function SummaryCard({ label, value, tone, detail }: { label: string; value: number; tone?: 'alert' | 'ok' | 'muted'; detail?: string }) {
+interface BreakdownItem {
+  label: string;
+  value: number;
+  active: boolean;
+  onSelect: () => void;
+}
+
+interface SummaryCardProps {
+  label: string;
+  value: number;
+  tone?: 'alert' | 'ok' | 'muted';
+  active: boolean;
+  onSelect: () => void;
+  breakdown?: BreakdownItem[];
+}
+
+/** A summary figure that opens the list it counts. */
+function SummaryCard({ label, value, tone, active, onSelect, breakdown }: SummaryCardProps) {
   return (
-    <div className={`card ${tone ?? ''}`}>
-      <span className="card-value">{value}</span>
-      <span className="card-label">{label}</span>
-      {detail && (
-        <span className="card-detail" data-testid="severity-breakdown">
-          {detail}
-        </span>
+    <div className={`card ${tone ?? ''} ${active ? 'active' : ''}`}>
+      <button className="card-main" onClick={onSelect} aria-pressed={active}>
+        <span className="card-value">{value}</span>
+        <span className="card-label">{label}</span>
+      </button>
+      {breakdown && (
+        <div className="card-detail" data-testid="severity-breakdown">
+          {breakdown.map((item, i) => (
+            <span key={item.label}>
+              {i > 0 && ' · '}
+              <button className={`link-button ${item.active ? 'active' : ''}`} onClick={item.onSelect} aria-pressed={item.active}>
+                {item.value} {item.label}
+              </button>
+            </span>
+          ))}
+        </div>
       )}
     </div>
   );

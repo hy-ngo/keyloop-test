@@ -27,7 +27,7 @@
 | # | Requirement | How this design meets it |
 |---|---|---|
 | 1 | Filterable list of all vehicles in a dealership's inventory (make, model, age) | Server-side filters for make, model, branch and age band, with stable keyset paging. An **All stock** view lists every vehicle in the caller's scope. |
-| 2 | Automatically identify and prominently display aging stock (more than 90 days) | Age is computed from the stock-entry date on every read. Aging vehicles get a tiered badge (Aging, Overaged, Critical), a highlighted row and their own default view, and the summary shows aging counts by tier. |
+| 2 | Automatically identify and prominently display aging stock (more than 90 days) | Age is computed from the stock-entry date on every read. Aging vehicles get a tiered badge (Aging, Overaged, Critical), a highlighted row and their own default view. The summary shows aging counts by tier, and each figure opens the list it counts. |
 | 3 | Log and persist a status or proposed action for each aging vehicle | A manager records a proposed action with an optional note. It is stored with who changed it and when, plus an append-only history. |
 
 ### Assumptions
@@ -217,7 +217,7 @@ Team shape, ownership, timeline, risks and ways of working are in [`delivery-pla
 | Maintainability | The UI depends only on the typed `InventoryApi` contract. Business rules live in pure functions. Outcomes are typed, not thrown. | Generate or check the HTTP adapter against `openapi.yaml`. Run `tests/contract.test.ts` against both adapters. |
 | Observability | Every API call logs operation, request ID, duration and outcome; client errors are logged; notes are excluded (asserted by tests). | Export to Keyloop telemetry; dashboards for latency, failures, conflicts and freshness; prove a failed save can be traced and a stopped feed alerts. |
 
-**Test evidence** · 40 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 14 Playwright scenarios covering the manager workflow, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
+**Test evidence** · 40 unit and contract tests (aging boundary, local midnight, leap years, bad dates, filters before paging, frozen cursors, transfers, versions, idempotency, cross-tab lock, eligibility, sold during edit, freshness, logging) and 15 Playwright scenarios covering the manager workflow, summary navigation, urgency tiers, reserved vehicles, paging, two-manager conflict, cross-tab refresh, keyboard and focus behaviour, and feed outage. All run in CI on every push. The rule tests were checked by mutation: changing `>` to `>=` in the aging rule, or removing the version check, makes them fail.
 
 ## 9. How GenAI assisted the design phase
 
