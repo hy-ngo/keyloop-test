@@ -9,7 +9,7 @@
 import { addDays } from '../../domain/aging';
 import type { StockEpisode, StockStatus } from '../contract';
 
-export const DEMO_BUSINESS_DATE = '2026-12-03';
+export const DEMO_BUSINESS_DATE = '2026-12-17';
 export const DEMO_TIME_ZONE = 'Europe/London';
 
 export const BRANCHES = [
