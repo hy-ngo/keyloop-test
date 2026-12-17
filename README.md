@@ -50,7 +50,7 @@ CI runs the same steps, plus a dependency audit, on every pull request and push 
 3. **Record a plan.** Select **Add plan**, choose an action, add a note and save. Reload the page: the plan, who set it and when are still there. Open it again to see the change history or clear it.
 4. **Two managers.** Open the app in a second tab, switch **Signed in as** to Sam Patel, and edit the same vehicle in both tabs. A plan saved in one tab appears in the other within a second. If both edit at once, the second save shows a conflict with the other manager's plan next to the draft. Nothing is overwritten silently.
 5. **Feed outage.** Select **Simulate feed outage**. Stock stays visible with a warning and saving is paused, without losing a draft. **Restore inventory feed** recovers.
-6. **Time.** Ages come from a demo clock fixed to 3 Dec 2026 (London). Add `?today=2026-12-04` to the URL and the day-90 vehicle becomes aging.
+6. **Time.** Ages come from a demo clock fixed to 17 Dec 2026 (London). Add `?today=2026-12-18` to the URL and the day-90 vehicle becomes aging.
 7. **Logs.** Open the browser console: every API call logs a JSON event with operation, request ID, duration and outcome. Notes are never logged.
 
 URL options: `?today=YYYY-MM-DD` sets the demo business date; `?latency=0` removes the simulated 250 ms network delay.

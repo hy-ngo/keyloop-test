@@ -180,7 +180,7 @@ test('aging is stable across reload and moves on with the business date', async 
   await expect(page.getByTestId(`row-${DAY_91}`).locator('.days')).toHaveText('91');
 
   // One business day later the day-90 vehicle becomes aging.
-  await open(page, 'latency=0&today=2026-12-04');
+  await open(page, 'latency=0&today=2026-12-18');
   await expect(page.getByTestId('result-count')).toContainText('of 16');
   await filterTo(page, 'Kia', 'Sportage');
   await expect(page.getByTestId(`row-${DAY_90}`)).toContainText('91');
@@ -340,7 +340,7 @@ test.describe('end-user security checks', () => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await open(page, 'latency=abc&today=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
-    await expect(page.getByTestId('business-date')).toContainText('3 Dec 2026');
+    await expect(page.getByTestId('business-date')).toContainText('17 Dec 2026');
     await filterTo(page, 'Ford', 'Puma');
     await expect(page.getByTestId(`row-${DAY_91}`)).toContainText('Needs a plan');
     expect(errors).toEqual([]);

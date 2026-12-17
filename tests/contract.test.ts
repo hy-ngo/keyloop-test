@@ -12,7 +12,7 @@ import { memoryStore, MockInventoryApi, type KeyValueStore } from '../src/api/mo
 import { memoryLogger } from '../src/observability/logger';
 
 /** Noon in London on the demo business date. */
-const START = new Date('2026-12-03T12:00:00Z');
+const START = new Date('2026-12-17T12:00:00Z');
 
 function setup(opts: { store?: KeyValueStore; now?: Date } = {}) {
   let now = opts.now ?? START;
@@ -112,7 +112,7 @@ describe('listing and filtering', () => {
   });
 
   it('freezes the business date in the cursor so a page turn across midnight stays consistent', async () => {
-    const t = setup({ now: new Date('2026-12-03T23:58:00Z') }); // 23:58 in London
+    const t = setup({ now: new Date('2026-12-17T23:58:00Z') }); // 23:58 in London
     const first = await t.api.listInventory({ view: 'aging', pageSize: 5 });
     t.advance(5 * 60_000); // now past local midnight: the day-90 vehicle would turn 91
     const rest = await listAll(t.api, { view: 'aging', pageSize: 5, ...(first.nextCursor ? { cursor: first.nextCursor } : {}) });
