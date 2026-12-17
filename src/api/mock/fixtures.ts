@@ -53,7 +53,7 @@ const SEEDS: Seed[] = [
   ['Volkswagen', 'Polo', 2020, 'br-man', 149, 10995],
   ['Toyota', 'Corolla', 2020, 'br-bhm', 163, 15995],
   ['Ford', 'Focus', 2019, 'br-lds', 188, 9995],
-  ['Kia', 'Sportage', 2020, 'br-man', 210, null],
+  ['Kia', 'Ceed', 2020, 'br-man', 210, null],
   ['Volkswagen', 'Tiguan', 2020, 'br-lds', 245, 19995],
   // Data quality cases: shown as "Age unknown" and excluded from aging counts.
   ['Nissan', 'Qashqai', 2023, 'br-man', null, 19250],
